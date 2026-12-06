@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -207,10 +208,7 @@ internal fun AgentChatScreen(
                 minLines = 1,
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    val text = draft.trim()
-                    submitMessage()
-                }),
+                keyboardActions = KeyboardActions(onSend = { submitMessage() }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = ChatInk,
                     unfocusedTextColor = ChatInk,
