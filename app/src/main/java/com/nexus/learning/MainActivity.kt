@@ -923,7 +923,8 @@ private fun ProviderSettingsScreen(
     onBack: () -> Unit,
     onSaveConfig: (String, String, String) -> Unit,
     onSaveKey: (String, String) -> Unit,
-    onDeleteKey: (String) -> Unit
+    onDeleteKey: (String) -> Unit,
+    onTestConnection: suspend (String, String, String) -> String
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -953,7 +954,8 @@ private fun ProviderSettingsScreen(
                     initialEndpoint = endpoints[preset.id].orEmpty(),
                     onSaveConfig = onSaveConfig,
                     onSaveKey = onSaveKey,
-                    onDeleteKey = onDeleteKey
+                    onDeleteKey = onDeleteKey,
+                    onTestConnection = onTestConnection
                 )
             }
         }
