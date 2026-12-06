@@ -1258,6 +1258,10 @@ private fun PlanScreen(
             task.scheduledAtMillis + task.durationMinutes.coerceAtLeast(1) * 60_000L < System.currentTimeMillis()
     }
     val totalMinutes = weekTasks.sumOf { it.durationMinutes }
+    val subjectMinutes = weekTasks.groupBy { it.subject.ifBlank { "未分类" } }
+        .mapValues { (_, subjectTasks) -> subjectTasks.sumOf { it.durationMinutes } }
+        .entries.sortedByDescending { it.value }
+    val maxSubjectMinutes = subjectMinutes.maxOfOrNull { it.value }?.coerceAtLeast(1) ?: 1
     val actualMillis = studySessions.filter { session -> session.createdAtMillis >= startMillis && session.createdAtMillis < endMillis }.sumOf { it.accumulatedMillis }
     val actualMinutes = actualMillis / 60_000L
     val conflictingTaskIds = remember(weekTasks) {
@@ -1328,6 +1332,32 @@ private fun PlanScreen(
                     color = if (overdueCount > 0) Color(0xFFFFB0B8) else Muted,
                     fontSize = 9.sp
                 )
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(17.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("本周各科投入", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (subjectMinutes.isEmpty()) {
+                    Text("安排任务并标注科目后，这里会显示各科计划用时。", color = Muted, fontSize = 10.sp)
+                } else {
+                    subjectMinutes.take(6).forEach { (subject, minutes) ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(subject, color = Muted, fontSize = 10.sp, modifier = Modifier.width(52.dp), maxLines = 1)
+                            LinearProgressIndicator(
+                                progress = { minutes.toFloat() / maxSubjectMinutes },
+                                modifier = Modifier.weight(1f).height(5.dp),
+                                color = Ice,
+                                trackColor = Color(0xFF293B50)
+                            )
+                            Text("${minutes / 60}h${minutes % 60}m", color = Ink, fontSize = 9.sp)
+                        }
+                    }
+                }
+                Text("这是计划时长分布，不代表掌握程度。", color = Muted, fontSize = 9.sp)
             }
         }
         if (conflictingTaskIds.isNotEmpty()) {
