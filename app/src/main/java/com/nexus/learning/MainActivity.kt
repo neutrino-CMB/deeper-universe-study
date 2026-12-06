@@ -17,6 +17,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -31,6 +34,10 @@ import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
+import com.nexus.learning.ai.LocalCredentialVault
+import com.nexus.learning.ai.ProviderCatalog
+import com.nexus.learning.ai.ProviderPreset
+import com.nexus.learning.ai.ProviderSettingsStore
 import com.nexus.learning.domain.vocabulary.ReviewGrade
 import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
@@ -63,9 +70,25 @@ class MainActivity : ComponentActivity() {
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
         val memoryDao = database.learningMemoryDao()
+        val credentialVault = LocalCredentialVault(applicationContext)
+        val providerSettingsStore = ProviderSettingsStore(applicationContext)
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
+            var savedProviderIds by remember {
+                mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
+            }
+            var providerModelIds by remember {
+                mutableStateOf(ProviderCatalog.presets.associate { preset ->
+                    preset.id to providerSettingsStore.modelId(
+                        preset.id,
+                        preset.defaultModelId ?: preset.selectableModelIds.firstOrNull().orEmpty()
+                    )
+                })
+            }
+            var providerEndpoints by remember {
+                mutableStateOf(ProviderCatalog.presets.associate { it.id to providerSettingsStore.baseUrlOverride(it.id) })
+            }
             val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
             val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
@@ -168,6 +191,23 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         }
+                    },
+                    savedProviderIds = savedProviderIds,
+                    providerModelIds = providerModelIds,
+                    providerEndpoints = providerEndpoints,
+                    onSaveProviderConfig = { providerId, modelId, endpoint ->
+                        providerSettingsStore.setModelId(providerId, modelId)
+                        providerSettingsStore.setBaseUrlOverride(providerId, endpoint)
+                        providerModelIds = providerModelIds + (providerId to modelId)
+                        providerEndpoints = providerEndpoints + (providerId to endpoint.trim().trimEnd('/'))
+                    },
+                    onSaveProviderKey = { providerId, apiKey ->
+                        credentialVault.save(providerId, apiKey)
+                        savedProviderIds = savedProviderIds + providerId
+                    },
+                    onDeleteProviderKey = { providerId ->
+                        credentialVault.delete(providerId)
+                        savedProviderIds = savedProviderIds - providerId
                     }
                 )
             }
@@ -186,17 +226,35 @@ private fun NexusApp(
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAddMistake: (String, String, String, String) -> Unit,
-    onAddMemory: (String, String, String) -> Unit
+    onAddMemory: (String, String, String) -> Unit,
+    savedProviderIds: Set<String>,
+    providerModelIds: Map<String, String>,
+    providerEndpoints: Map<String, String>,
+    onSaveProviderConfig: (String, String, String) -> Unit,
+    onSaveProviderKey: (String, String) -> Unit,
+    onDeleteProviderKey: (String) -> Unit
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var showProviderSettings by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Space)) {
         Box(Modifier.weight(1f)) {
-            when (page) {
+            if (showProviderSettings) {
+                ProviderSettingsScreen(
+                    savedProviderIds = savedProviderIds,
+                    modelIds = providerModelIds,
+                    endpoints = providerEndpoints,
+                    onBack = { showProviderSettings = false },
+                    onSaveConfig = onSaveProviderConfig,
+                    onSaveKey = onSaveProviderKey,
+                    onDeleteKey = onDeleteProviderKey
+                )
+            } else when (page) {
                 Page.HOME -> HomeScreen(
                     tasks = tasks,
                     onToggle = onToggleTask,
                     onAddTask = onAddTask,
-                    onNavigate = { page = it }
+                    onNavigate = { page = it },
+                    onOpenProviders = { showProviderSettings = true }
                 )
                 Page.PLAN -> PlanScreen(
                     tasks = tasks,
@@ -218,7 +276,7 @@ private fun NexusApp(
                 )
             }
         }
-        NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
+        if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
             Page.values().forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
@@ -240,7 +298,8 @@ private fun HomeScreen(
     tasks: List<StudyTaskEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
     onAddTask: (String, String, Long) -> Unit,
-    onNavigate: (Page) -> Unit
+    onNavigate: (Page) -> Unit,
+    onOpenProviders: () -> Unit
 ) {
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var newTitle by rememberSaveable { mutableStateOf("") }
@@ -268,7 +327,7 @@ private fun HomeScreen(
                 Text("N E X U S", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("YOUR PERSONAL LEARNING SYSTEM", color = Muted, fontSize = 9.sp)
             }
-            Text("✦", color = Ice, fontSize = 25.sp)
+            Text("✦", color = Ice, fontSize = 25.sp, modifier = Modifier.clickable(onClick = onOpenProviders))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("TODAY · STUDY OVERVIEW", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -836,6 +895,187 @@ private fun PlanScreen(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun ProviderSettingsScreen(
+    savedProviderIds: Set<String>,
+    modelIds: Map<String, String>,
+    endpoints: Map<String, String>,
+    onBack: () -> Unit,
+    onSaveConfig: (String, String, String) -> Unit,
+    onSaveKey: (String, String) -> Unit,
+    onDeleteKey: (String) -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
+            .padding(horizontal = 18.dp, vertical = 15.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ Back", color = Ice) }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text("AI PROVIDERS", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Your models. Your keys. Your choice.", color = Muted, fontSize = 9.sp)
+            }
+        }
+        Text("Model connections", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "这里只保存本机配置，不会自动发送请求。连接测试和聊天请求会在后续步骤加入。",
+            color = Muted, fontSize = 11.sp, lineHeight = 17.sp
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+            items(ProviderCatalog.presets, key = { it.id }) { preset ->
+                ProviderConfigCard(
+                    preset = preset,
+                    keySaved = preset.id in savedProviderIds,
+                    initialModelId = modelIds[preset.id].orEmpty(),
+                    initialEndpoint = endpoints[preset.id].orEmpty(),
+                    onSaveConfig = onSaveConfig,
+                    onSaveKey = onSaveKey,
+                    onDeleteKey = onDeleteKey
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderConfigCard(
+    preset: ProviderPreset,
+    keySaved: Boolean,
+    initialModelId: String,
+    initialEndpoint: String,
+    onSaveConfig: (String, String, String) -> Unit,
+    onSaveKey: (String, String) -> Unit,
+    onDeleteKey: (String) -> Unit
+) {
+    var modelId by rememberSaveable(preset.id) { mutableStateOf(initialModelId) }
+    var endpoint by rememberSaveable(preset.id) { mutableStateOf(initialEndpoint) }
+    var apiKey by remember { mutableStateOf("") }
+    var showError by rememberSaveable(preset.id) { mutableStateOf("") }
+    var savedMessage by rememberSaveable(preset.id) { mutableStateOf("") }
+    var showDeleteConfirm by rememberSaveable(preset.id) { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(preset.displayName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (keySaved) "KEY SAVED" else "NOT CONFIGURED",
+                    color = if (keySaved) Mint else Muted,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(preset.note, color = Muted, fontSize = 10.sp, lineHeight = 16.sp)
+            Text("Model ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = modelId,
+                onValueChange = { modelId = it; savedMessage = ""; showError = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Enter model ID") }
+            )
+            Text("Custom HTTPS endpoint (optional)", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = endpoint,
+                onValueChange = { endpoint = it; savedMessage = ""; showError = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(preset.baseUrl) }
+            )
+            Text(
+                "留空使用官方地址。代理地址必须是你信任并控制的 HTTPS 服务。",
+                color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+            )
+            Button(
+                onClick = {
+                    try {
+                        onSaveConfig(preset.id, modelId.trim(), endpoint.trim())
+                        savedMessage = "配置已保存到本机"
+                        showError = ""
+                    } catch (error: IllegalArgumentException) {
+                        showError = error.message ?: "配置无效"
+                    }
+                },
+                enabled = modelId.isNotBlank() && !modelId.any(Char::isWhitespace),
+                colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Ice)
+            ) {
+                Text("Save model settings")
+            }
+            Divider(color = Color(0xFF293B50))
+            Text("Personal API key", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; savedMessage = ""; showError = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                placeholder = { Text(if (keySaved) "A key is already stored securely" else "Paste your personal key here") }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        try {
+                            onSaveKey(preset.id, apiKey.trim())
+                            apiKey = ""
+                            savedMessage = "密钥已加密保存在本机"
+                            showError = ""
+                        } catch (error: IllegalArgumentException) {
+                            showError = error.message ?: "保存失败"
+                        } catch (error: Exception) {
+                            showError = "无法安全保存密钥，请稍后重试"
+                        }
+                    },
+                    enabled = apiKey.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Space)
+                ) { Text("Save key") }
+                if (keySaved) {
+                    TextButton(onClick = { showDeleteConfirm = true }) {
+                        Text("Delete key", color = Muted)
+                    }
+                }
+            }
+            if (savedMessage.isNotBlank()) {
+                Text(savedMessage, color = Mint, fontSize = 10.sp)
+            }
+            if (showError.isNotBlank()) {
+                Text(showError, color = Color(0xFFFF9A9A), fontSize = 10.sp)
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = Panel,
+            title = { Text("Delete saved key?", color = Ink) },
+            text = { Text("这只会删除 NEXUS 本机保存的这条密钥，不会撤销服务商后台的 API Key。", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteKey(preset.id)
+                    showDeleteConfirm = false
+                    savedMessage = "本机密钥已删除"
+                }) { Text("Delete", color = Color(0xFFFF9A9A)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel", color = Muted) }
+            }
+        )
     }
 }
 
