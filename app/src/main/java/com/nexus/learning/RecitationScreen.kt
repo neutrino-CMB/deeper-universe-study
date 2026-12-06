@@ -37,7 +37,7 @@ internal fun RecitationScreen(
     var revealed by remember { mutableStateOf(setOf<Long>()) }
     val segmentMap = segments.groupBy { it.passageId }
     val now = System.currentTimeMillis()
-    val dueCount = segments.count { it.state != "MASTERED" && (it.lastPracticedAtMillis == null || now - it.lastPracticedAtMillis >= 86_400_000L) }
+    val dueCount = segments.count { it.nextReviewAtMillis <= now }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080F1D)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -77,7 +77,7 @@ internal fun RecitationScreen(
                             val showAnswer = segment.id in revealed
                             Divider(color = Color(0xFF26394E))
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("意群 " + (index + 1) + " · " + when (segment.state) { "MASTERED" -> "已掌握"; "FUZZY" -> "仍模糊"; else -> "待练习" }, color = ReciteMuted, fontSize = 9.sp)
+                                Text("意群 " + (index + 1) + " · " + when (segment.state) { "MASTERED" -> "已掌握"; "FUZZY" -> "仍模糊"; else -> "待练习" } + if (segment.nextReviewAtMillis <= now) " · 到期" else "", color = if (segment.nextReviewAtMillis <= now) ReciteIce else ReciteMuted, fontSize = 9.sp)
                                 Text(if (showAnswer) segment.content else "先在脑中默写这一段，轻触揭晓原文", color = if (showAnswer) ReciteInk else ReciteIce, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().clickable { revealed = if (showAnswer) revealed - segment.id else revealed + segment.id })
                                 if (showAnswer) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     TextButton(onClick = { onPractice(segment, "NEW"); revealed = revealed - segment.id }) { Text("没记住", color = ReciteMuted, fontSize = 10.sp) }
