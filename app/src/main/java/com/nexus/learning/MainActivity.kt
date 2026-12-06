@@ -627,7 +627,11 @@ private fun NexusApp(
                     dailyReviews = dailyReviews,
                     weeklyReviews = weeklyReviews,
                     sixWeekGoals = sixWeekGoals,
+                    words = words,
+                    mistakes = mistakes,
                     onOpenGoals = { page = Page.GOALS },
+                    onOpenWords = { page = Page.WORDS },
+                    onOpenMistakes = { page = Page.MISTAKES },
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -1406,7 +1410,11 @@ private fun PlanScreen(
     dailyReviews: List<DailyReviewEntity>,
     weeklyReviews: List<WeeklyReviewEntity>,
     sixWeekGoals: List<SixWeekGoalEntity>,
+    words: List<VocabularyEntity>,
+    mistakes: List<MistakeEntity>,
     onOpenGoals: () -> Unit,
+    onOpenWords: () -> Unit,
+    onOpenMistakes: () -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -1516,25 +1524,41 @@ private fun PlanScreen(
             }
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
         }
-        if (dueReviewGoals.isNotEmpty()) {
+        if (dueReviewGoals.isNotEmpty() || dueWords > 0 || dueMistakes > 0) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF30283A)),
                 shape = RoundedCornerShape(15.dp),
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenGoals)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("今日到期复测", color = Color(0xFFFFD49A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("${dueReviewGoals.size} 个板块  ›", color = Color(0xFFFFD49A), fontSize = 10.sp)
+                    Text("今日复习队列", color = Color(0xFFFFD49A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (dueReviewGoals.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("旧专题复测 · ${dueReviewGoals.size} 个", color = Ink, fontSize = 11.sp)
+                                dueReviewGoals.take(3).forEach { item ->
+                                    Text("• ${item.subject} / ${item.module}", color = Muted, fontSize = 10.sp, maxLines = 1)
+                                }
+                                if (dueReviewGoals.size > 3) Text("另有 ${dueReviewGoals.size - 3} 个板块", color = Muted, fontSize = 9.sp)
+                            }
+                            TextButton(onClick = onOpenGoals) { Text("去复测 ›", color = Ice, fontSize = 10.sp) }
+                        }
                     }
-                    dueReviewGoals.take(4).forEach { item ->
-                        Text("• ${item.subject} / ${item.module}", color = Ink, fontSize = 11.sp, maxLines = 1)
+                    if (dueWords > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("单词到期 · $dueWords 个", color = Ink, fontSize = 11.sp)
+                            TextButton(onClick = onOpenWords) { Text("去抽查 ›", color = Ice, fontSize = 10.sp) }
+                        }
                     }
-                    if (dueReviewGoals.size > 4) {
-                        Text("还有 ${dueReviewGoals.size - 4} 个板块待复测", color = Muted, fontSize = 10.sp)
+                    if (dueMistakes > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("错题回炉 · $dueMistakes 道", color = Ink, fontSize = 11.sp)
+                            TextButton(onClick = onOpenMistakes) { Text("去重做 ›", color = Ice, fontSize = 10.sp) }
+                        }
                     }
-                    Text("点击进入六周目标，记录真实复测结果", color = Muted, fontSize = 9.sp)
                 }
             }
         }
