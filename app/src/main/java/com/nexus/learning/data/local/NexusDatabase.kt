@@ -243,7 +243,7 @@ abstract class NexusDatabase : RoomDatabase() {
                         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                         taskId INTEGER NOT NULL,
                         startedAtMillis INTEGER,
-                        accumulatedMillis INTEGER NOT NULL DEFAULT 0,
+                        accumulatedMillis INTEGER NOT NULL,
                         isPaused INTEGER NOT NULL DEFAULT 0,
                         endedAtMillis INTEGER,
                         createdAtMillis INTEGER NOT NULL,
