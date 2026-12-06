@@ -67,6 +67,15 @@ data class DailyReviewEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "weekly_reviews")
+data class WeeklyReviewEntity(
+    @PrimaryKey val weekStartKey: String,
+    val wins: String = "",
+    val blockers: String = "",
+    val nextWeekFocus: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "vocabulary")
 data class VocabularyEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -141,6 +150,15 @@ interface DailyReviewDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(review: DailyReviewEntity)
+}
+
+@Dao
+interface WeeklyReviewDao {
+    @Query("SELECT * FROM weekly_reviews ORDER BY weekStartKey DESC")
+    fun observeAll(): Flow<List<WeeklyReviewEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(review: WeeklyReviewEntity)
 }
 
 @Dao
@@ -248,9 +266,10 @@ interface VocabularyReviewLogDao {
         LearningMemoryEntity::class,
         VocabularyReviewLogEntity::class,
         StudySessionEntity::class,
-        DailyReviewEntity::class
+        DailyReviewEntity::class,
+        WeeklyReviewEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -261,6 +280,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun vocabularyReviewLogDao(): VocabularyReviewLogDao
     abstract fun studySessionDao(): StudySessionDao
     abstract fun dailyReviewDao(): DailyReviewDao
+    abstract fun weeklyReviewDao(): WeeklyReviewDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -304,6 +324,21 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS weekly_reviews (
+                        weekStartKey TEXT NOT NULL,
+                        wins TEXT NOT NULL,
+                        blockers TEXT NOT NULL,
+                        nextWeekFocus TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        PRIMARY KEY(weekStartKey)
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -313,7 +348,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
     }
 }
