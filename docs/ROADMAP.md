@@ -34,7 +34,9 @@ Last updated: 2026-12-06
 - [ ] Duplicate and reorder tasks
 - [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
+- [ ] Six-week goals with subject/module breakdown, baseline, target, and recorded weak points
 - [ ] Weekly goals and subject-level workload view
+- [ ] Daily review digest for overdue vocabulary and mistake queues
 - [ ] Configurable reminder lead time, quiet hours, and recurring tasks
 - [ ] Target-device validation, including migration and reminder behavior
 
