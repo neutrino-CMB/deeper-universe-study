@@ -94,6 +94,30 @@ data class VocabularyEntity(
     val lastRoundSeenAtMillis: Long? = null
 )
 
+@Entity(
+    tableName = "language_items",
+    indices = [Index(value = ["kind"]), Index(value = ["dueAtMillis"])]
+)
+data class LanguageItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val expression: String,
+    val meaning: String = "",
+    val context: String = "",
+    val sourceType: String = "",
+    val sourceTitle: String = "",
+    val questionType: String = "",
+    val usageNote: String = "",
+    val priority: String = "MEDIUM",
+    val dueAtMillis: Long = System.currentTimeMillis(),
+    val repetitions: Int = 0,
+    val easeFactor: Double = 2.5,
+    val intervalDays: Int = 0,
+    val lastReviewedAtMillis: Long? = null,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "mistakes")
 data class MistakeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -222,6 +246,21 @@ interface VocabularyDao {
 }
 
 @Dao
+interface LanguageItemDao {
+    @Query("SELECT * FROM language_items ORDER BY createdAtMillis DESC")
+    fun observeAll(): Flow<List<LanguageItemEntity>>
+
+    @Insert
+    suspend fun insert(item: LanguageItemEntity): Long
+
+    @Update
+    suspend fun update(item: LanguageItemEntity)
+
+    @Delete
+    suspend fun delete(item: LanguageItemEntity)
+}
+
+@Dao
 interface MistakeDao {
     @Query("SELECT * FROM mistakes ORDER BY updatedAtMillis DESC")
     fun observeAll(): Flow<List<MistakeEntity>>
@@ -269,9 +308,10 @@ interface VocabularyReviewLogDao {
         VocabularyReviewLogEntity::class,
         StudySessionEntity::class,
         DailyReviewEntity::class,
-        WeeklyReviewEntity::class
+        WeeklyReviewEntity::class,
+        LanguageItemEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -283,6 +323,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun studySessionDao(): StudySessionDao
     abstract fun dailyReviewDao(): DailyReviewDao
     abstract fun weeklyReviewDao(): WeeklyReviewDao
+    abstract fun languageItemDao(): LanguageItemDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -348,6 +389,34 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS language_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        kind TEXT NOT NULL,
+                        expression TEXT NOT NULL,
+                        meaning TEXT NOT NULL,
+                        context TEXT NOT NULL,
+                        sourceType TEXT NOT NULL,
+                        sourceTitle TEXT NOT NULL,
+                        questionType TEXT NOT NULL,
+                        usageNote TEXT NOT NULL,
+                        priority TEXT NOT NULL,
+                        dueAtMillis INTEGER NOT NULL,
+                        repetitions INTEGER NOT NULL,
+                        easeFactor REAL NOT NULL,
+                        intervalDays INTEGER NOT NULL,
+                        lastReviewedAtMillis INTEGER,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_language_items_kind ON language_items(kind)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_language_items_dueAtMillis ON language_items(dueAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -357,7 +426,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
             }
     }
 }
