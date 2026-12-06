@@ -13,6 +13,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +30,29 @@ data class StudyTaskEntity(
     val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+
+@Entity(
+    tableName = "study_sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyTaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["taskId"]), Index(value = ["endedAtMillis"])]
+)
+data class StudySessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val startedAtMillis: Long?,
+    val accumulatedMillis: Long = 0,
+    val isPaused: Boolean = false,
+    val endedAtMillis: Long? = null,
+    val createdAtMillis: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "vocabulary")
@@ -114,6 +139,25 @@ interface StudyTaskDao {
     suspend fun count(): Int
 }
 
+
+@Dao
+interface StudySessionDao {
+    @Query("SELECT * FROM study_sessions WHERE endedAtMillis IS NULL ORDER BY createdAtMillis DESC LIMIT 1")
+    fun observeActive(): Flow<StudySessionEntity?>
+
+    @Query("SELECT * FROM study_sessions WHERE endedAtMillis IS NULL ORDER BY createdAtMillis DESC LIMIT 1")
+    suspend fun getActive(): StudySessionEntity?
+
+    @Insert
+    suspend fun insert(session: StudySessionEntity): Long
+
+    @Update
+    suspend fun update(session: StudySessionEntity)
+
+    @Query("SELECT * FROM study_sessions WHERE taskId = :taskId AND endedAtMillis IS NOT NULL ORDER BY endedAtMillis DESC")
+    fun observeCompletedForTask(taskId: Long): Flow<List<StudySessionEntity>>
+}
+
 @Dao
 interface VocabularyDao {
     @Query("SELECT * FROM vocabulary ORDER BY dueAtMillis ASC")
@@ -177,9 +221,10 @@ interface VocabularyReviewLogDao {
         VocabularyEntity::class,
         MistakeEntity::class,
         LearningMemoryEntity::class,
-        VocabularyReviewLogEntity::class
+        VocabularyReviewLogEntity::class,
+        StudySessionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -188,8 +233,28 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun mistakeDao(): MistakeDao
     abstract fun learningMemoryDao(): LearningMemoryDao
     abstract fun vocabularyReviewLogDao(): VocabularyReviewLogDao
+    abstract fun studySessionDao(): StudySessionDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS study_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        taskId INTEGER NOT NULL,
+                        startedAtMillis INTEGER,
+                        accumulatedMillis INTEGER NOT NULL DEFAULT 0,
+                        isPaused INTEGER NOT NULL DEFAULT 0,
+                        endedAtMillis INTEGER,
+                        createdAtMillis INTEGER NOT NULL,
+                        FOREIGN KEY(taskId) REFERENCES study_tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_study_sessions_taskId ON study_sessions(taskId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_study_sessions_endedAtMillis ON study_sessions(endedAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -199,7 +264,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
