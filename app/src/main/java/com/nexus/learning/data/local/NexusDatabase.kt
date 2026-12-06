@@ -26,6 +26,7 @@ data class StudyTaskEntity(
     val scheduledAtMillis: Long,
     val durationMinutes: Int = 0,
     val isCompleted: Boolean = false,
+    val status: String = "PLANNED",
     val completedAtMillis: Long? = null,
     val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
@@ -227,7 +228,7 @@ interface VocabularyReviewLogDao {
         VocabularyReviewLogEntity::class,
         StudySessionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -258,6 +259,13 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE study_tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'PLANNED'")
+                database.execSQL("UPDATE study_tasks SET status = 'COMPLETED' WHERE isCompleted = 1")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -267,7 +275,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
