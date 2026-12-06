@@ -3,39 +3,41 @@
 **Personal AI Learning System**  
 *To the deeper universe.*
 
-NEXUS is a local-first Android learning companion designed around a student's real study workflow: weekly planning, daily execution, vocabulary retention, spaced repetition, mistake analysis, and a structured long-term learning memory.
+NEXUS is a local-first native Android learning companion for weekly planning, daily execution, vocabulary retention, spaced repetition, mistake analysis, and long-term learning memory.
 
 ## Product principles
-- **Student-owned data:** core learning records live locally and can be exported.
-- **AI as an assistant, not the source of truth:** AI proposes; the student reviews and approves changes.
-- **Provider-independent:** initial AI providers are China Telecom TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1, behind independent adapters.
-- **Useful offline:** schedules, task check-ins, vocabulary review, and mistake records should remain available without a network connection.
-- **Supportive accountability:** reminders can be persistent and configurable, but the app never blocks device use or claims it can force a person to study.
+- **Student-owned data:** learning records are stored locally. Export/backup is still under development.
+- **AI as an assistant, not the source of truth:** the student reviews suggestions before they change learning records.
+- **Provider-independent:** initial providers are China Telecom TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
+- **Useful offline:** study tasks, vocabulary records, mistakes, and learning memories are local-first.
+- **Supportive accountability:** reminders can be configurable, but the app never blocks device use or claims it can force a person to study.
 
-## Planned modules
-1. Weekly plan and daily time-block schedule
-2. Tasks, check-ins, postponement reasons, and daily review
-3. Vocabulary notebook, spelling/recall practice, and spaced repetition
-4. Mistake notebook with image attachments, tags, and review history
-5. Knowledge points and learning progress
-6. Structured long-term learning memory
-7. Optional AI study advisor and provider settings
-8. Local notifications, backup, and export
+## Current modules
+- Home dashboard with task creation, date/time scheduling, completion, and daily progress.
+- Plan screen grouping persisted tasks by date.
+- Vocabulary cards with due review and an SM-2-inspired schedule.
+- Mistake notebook for question text and written analysis.
+- Learning memory notes with categories.
+- AI provider setup for model ID, custom HTTPS endpoint, personal API-key storage, and an explicit minimal connection test.
+
+## AI providers
+The first supported configurations are TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1. Provider keys are personal and stored locally using Android Keystore-backed encryption. Do not add keys to GitHub or send them in chat. Custom relay endpoints are optional; use only an HTTPS relay you control or trust. A connection test sends a fixed short prompt only after explicit confirmation. Full AI chat/streaming integration is still in development.
+
+See [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md) for public endpoint details and current model IDs.
 
 ## Technology
 - Kotlin
 - Android Jetpack Compose
 - Room database
-- WorkManager / Android notifications
 - Gradle Kotlin DSL
-- GitHub Actions for APK builds
+- GitHub Actions for debug APK builds
 
 ## Build
-The GitHub Actions workflow builds a debug APK on pushes and manual dispatch. Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run.
+Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run. Debug APKs are for testing, not production distribution.
 
-## Current status
-- Debug APK builds succeeded on GitHub Actions runs #5 and #14; run #14 includes Room persistence and task create/complete (commit `20a31f2`).
-- Room-backed tables exist for tasks, vocabulary, mistakes, learning memory, and vocabulary review history.
-- The home screen can create tasks and persist completion state.
-- Later additions (scheduled-time picker, provider catalog, encrypted credential vault, vocabulary review UI) still need a fresh CI build; HarmonyOS installation/runtime compatibility has not yet been tested.
-- Detailed provider settings and security requirements are in [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md).
+## Validation
+- GitHub Actions builds #5, #14, #21, #26, and #27 succeeded.
+- Build #27 includes Room persistence, task scheduling, vocabulary review, mistakes, and learning-memory screens.
+- Provider settings and the connection-test UI are newer and still require a successful fresh CI build.
+- HarmonyOS device installation and runtime compatibility have not yet been tested.
+- Android cloud backup is currently disabled until NEXUS adds a safe export/backup flow for encrypted credentials and learning data.
