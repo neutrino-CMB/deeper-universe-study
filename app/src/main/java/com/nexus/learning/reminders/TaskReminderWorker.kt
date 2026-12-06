@@ -34,9 +34,9 @@ class TaskReminderWorker(
 
         createNotificationChannel(applicationContext)
         val body = if (subject.isBlank()) {
-            "It's time for your planned study session."
+            "到计划学习时间了，开始今天这一小步吧。"
         } else {
-            "$subject · It's time for your planned study session."
+            "$subject · 到计划学习时间了。"
         }
 
         return try {
@@ -70,10 +70,10 @@ class TaskReminderWorker(
                 val manager = context.getSystemService(NotificationManager::class.java)
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Study reminders",
+                    "学习任务提醒",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Gentle reminders for study tasks you scheduled."
+                    description = "提醒你按计划开始学习。"
                 }
                 manager.createNotificationChannel(channel)
             }
