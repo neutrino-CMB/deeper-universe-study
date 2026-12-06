@@ -158,7 +158,9 @@ class MainActivity : ComponentActivity() {
                     onStartSession = { task ->
                         lifecycleScope.launch {
                             if (sessionDao.getActive() == null && !task.isCompleted) {
-                                sessionDao.insert(StudySessionEntity(taskId = task.id, startedAtMillis = System.currentTimeMillis()))
+                                val now = System.currentTimeMillis()
+                                sessionDao.insert(StudySessionEntity(taskId = task.id, startedAtMillis = now))
+                                taskDao.update(task.copy(status = "IN_PROGRESS", updatedAtMillis = now))
                             }
                         }
                     },
