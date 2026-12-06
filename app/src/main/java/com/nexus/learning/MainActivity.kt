@@ -552,7 +552,8 @@ private fun NexusApp(
                     onFinishSession = onFinishSession,
                     onSaveDailyReview = onSaveDailyReview,
                     onSaveWeeklyReview = onSaveWeeklyReview,
-                    onGoHome = { page = Page.HOME }
+                    onGoHome = { page = Page.HOME },
+                    onOpenAgent = { page = Page.AGENT }
                 )
                 Page.AGENT -> AgentChatScreen(
                     messages = chatMessages,
@@ -1314,8 +1315,10 @@ private fun PlanScreen(
     onFinishSession: (StudySessionEntity) -> Unit,
     onSaveDailyReview: (String, String, String, String) -> Unit,
     onSaveWeeklyReview: (String, String, String, String) -> Unit,
-    onGoHome: () -> Unit
+    onGoHome: () -> Unit,
+    onOpenAgent: () -> Unit
 ) {
+    var timelineExpanded by rememberSaveable { mutableStateOf(true) }
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
@@ -1491,6 +1494,12 @@ private fun PlanScreen(
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().clickable { timelineExpanded = !timelineExpanded },
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("时间线", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (timelineExpanded) "收起  ⌃" else "展开  ⌄", color = Ice, fontSize = 10.sp)
+        }
+        if (timelineExpanded) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
             items((0..6).toList(), key = { it }) { dayOffset ->
                 val day = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
@@ -1588,6 +1597,27 @@ private fun PlanScreen(
                         }
                     }
                 }
+            }
+        }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().weight(1f)
+                    .clickable { timelineExpanded = true }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("时间线已收起 · 点击展开", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel2),
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAgent)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("✦", color = Ice, fontSize = 18.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("问 NEXUS", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("调整日程 · 拆解任务 · 复习答疑", color = Muted, fontSize = 9.sp)
+                }
+                Text("进入  ›", color = Ice, fontSize = 10.sp)
             }
         }
     }
