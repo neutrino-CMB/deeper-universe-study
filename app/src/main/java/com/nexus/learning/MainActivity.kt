@@ -47,6 +47,7 @@ import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.GoalSubtopicEntity
 import com.nexus.learning.data.local.SubtopicActivityEntity
+import com.nexus.learning.data.local.GoalReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
         val goalProgressLogDao = database.goalProgressLogDao()
         val goalSubtopicDao = database.goalSubtopicDao()
         val subtopicActivityDao = database.subtopicActivityDao()
+        val goalReviewLogDao = database.goalReviewLogDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         val notificationPermissionLauncher = registerForActivityResult(
@@ -168,6 +170,7 @@ class MainActivity : ComponentActivity() {
             val goalProgressLogs by goalProgressLogDao.observeAll().collectAsState(initial = emptyList())
             val goalSubtopics by goalSubtopicDao.observeAll().collectAsState(initial = emptyList())
             val subtopicActivities by subtopicActivityDao.observeAll().collectAsState(initial = emptyList())
+            val goalReviewLogs by goalReviewLogDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -195,6 +198,7 @@ class MainActivity : ComponentActivity() {
                     goalProgressLogs = goalProgressLogs,
                     goalSubtopics = goalSubtopics,
                     subtopicActivities = subtopicActivities,
+                    goalReviewLogs = goalReviewLogs,
                     onAddGoalSubtopic = { goalId, title, detail -> lifecycleScope.launch { goalSubtopicDao.insert(GoalSubtopicEntity(goalId = goalId, title = title, detail = detail)) } },
                     onAddSubtopicActivity = { subtopicId, sourceType, sourceTitle -> lifecycleScope.launch { subtopicActivityDao.insert(SubtopicActivityEntity(subtopicId = subtopicId, sourceType = sourceType, sourceTitle = sourceTitle)) } },
                     onToggleSubtopicActivity = { activity -> lifecycleScope.launch { val done = !activity.isCompleted; subtopicActivityDao.update(activity.copy(isCompleted = done, completedAtMillis = if (done) System.currentTimeMillis() else null, updatedAtMillis = System.currentTimeMillis())) } },
@@ -208,6 +212,29 @@ class MainActivity : ComponentActivity() {
                                 startAtMillis = now,
                                 endAtMillis = now + 42L * 24L * 60L * 60L * 1000L,
                                 nextReviewAtMillis = now + 24L * 60L * 60L * 1000L
+                            ))
+                        }
+                    },
+                    onRecordGoalReview = { goal, masteryLevel, note ->
+                        lifecycleScope.launch {
+                            val reviewedAt = System.currentTimeMillis()
+                            val intervalDays = when (masteryLevel) {
+                                "熟练" -> 14
+                                "掌握" -> 7
+                                "模糊" -> 3
+                                else -> 1
+                            }
+                            val nextDue = reviewedAt + intervalDays * 24L * 60L * 60L * 1000L
+                            goalReviewLogDao.insert(GoalReviewLogEntity(
+                                goalId = goal.id, masteryLevel = masteryLevel, note = note,
+                                reviewedAtMillis = reviewedAt, intervalDays = intervalDays,
+                                nextDueAtMillis = nextDue
+                            ))
+                            sixWeekGoalDao.update(goal.copy(
+                                lastReviewedAtMillis = reviewedAt,
+                                nextReviewAtMillis = nextDue,
+                                reviewNote = if (note.isBlank()) masteryLevel else "$masteryLevel：$note",
+                                updatedAtMillis = reviewedAt
                             ))
                         }
                     },
@@ -547,12 +574,14 @@ private fun NexusApp(
     goalProgressLogs: List<GoalProgressLogEntity>,
     goalSubtopics: List<GoalSubtopicEntity>,
     subtopicActivities: List<SubtopicActivityEntity>,
+    goalReviewLogs: List<GoalReviewLogEntity>,
     onAddGoalSubtopic: (Long, String, String) -> Unit,
     onAddSubtopicActivity: (Long, String, String) -> Unit,
     onToggleSubtopicActivity: (SubtopicActivityEntity) -> Unit,
     onAddSixWeekGoal: (String, String, String, String, String, String, String, Int, Int) -> Unit,
     onAddGoalProgress: (Long, Int, String) -> Unit,
     onUpdateSixWeekGoal: (SixWeekGoalEntity) -> Unit,
+    onRecordGoalReview: (SixWeekGoalEntity, String, String) -> Unit,
     savedProviderIds: Set<String>,
     providerModelIds: Map<String, String>,
     providerEndpoints: Map<String, String>,
@@ -645,6 +674,8 @@ private fun NexusApp(
                     progressLogs = goalProgressLogs,
                     subtopics = goalSubtopics,
                     activities = subtopicActivities,
+                    reviewLogs = goalReviewLogs,
+                    onRecordReview = onRecordGoalReview,
                     onAddSubtopic = onAddGoalSubtopic,
                     onAddActivity = onAddSubtopicActivity,
                     onToggleActivity = onToggleSubtopicActivity,
