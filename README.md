@@ -20,6 +20,9 @@ NEXUS is a local-first native Android learning companion for weekly planning, da
 - Learning memory notes with categories.
 - AI provider setup for model ID, custom HTTPS endpoint, personal API-key storage, and an explicit minimal connection test.
 
+## Six-week goals and review loop
+Six-week subject/module goals are being added as a first-class local data model. The planned workflow tracks a baseline, target, weak points, priority, and next review date. A scheduled task is not proof of mastery: review outcomes must update the record.
+
 ## AI providers
 The first supported configurations are TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1. Provider keys are personal and stored locally using Android Keystore-backed encryption. Do not add keys to GitHub or send them in chat. Custom relay endpoints are optional; use only an HTTPS relay you control or trust. A connection test sends a fixed short prompt only after explicit confirmation. Full AI chat/streaming integration is still in development.
 
