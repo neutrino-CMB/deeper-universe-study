@@ -54,10 +54,9 @@ Implemented on branch `feat/chinese-weekly-planner` (PR #4):
 - New task dialog accepts estimated duration in minutes and persists it to the existing `durationMinutes` field.
 
 Still not implemented:
-- Task editing / deletion / duplication and rescheduling.
-- In-progress / partial / postponed states and actual time tracking.
-- Conflict detection, evening review, and weekly review.
-- Target-device runtime validation.
+- Duplicate and reorder tasks.
+- Available-time checks, workload capacity, and approved automatic rescheduling.
+- Weekly review and target-device runtime validation.
 
 The weekly view is a first functional planning slice, not completion of the full planning system.
 
@@ -70,11 +69,9 @@ Additional implementation on `feat/chinese-weekly-planner`:
 - Quick action to postpone a task by one day; reminder schedule is updated.
 - Detect overlapping task time windows using each task's estimated duration and flag affected tasks in the weekly view.
 
-Not yet implemented:
-- Start / pause / finish actions and actual elapsed-time tracking.
-- Partial / postponed task states and automatic rescheduling proposals.
-- Workload capacity and free-time planning.
-- Weekly review.
+Remaining work:
+- Duplicate / reorder, workload capacity, free-time planning, and approved rescheduling.
+- Weekly review and target-device validation.
 
 
 ## Study session tracking — 2026-12-06
@@ -97,3 +94,11 @@ Validation is pending in GitHub Actions. Device-level background / process-death
 - Weekly planner summarizes in-progress, partial, deferred, and overdue tasks; each task displays its current state.
 - Overdue is derived from scheduled time plus estimated duration and excludes completed/deferred tasks; it is not stored as a permanent state.
 - Latest validation is pending in GitHub Actions; device migration and lifecycle testing remain required.
+
+
+## Daily reflection — 2026-12-06
+
+- Room schema version 4 adds a `daily_reviews` table keyed by local date, with a 3 → 4 migration that preserves existing records.
+- Each day in the weekly planner has a reflection editor showing completed / partial / deferred task counts, planned minutes, actual tracked minutes, and unfinished task names.
+- The student can save what worked, blockers, and the next adjustment; the reflection is stored locally and can be reopened and edited.
+- The review is evidence-led and avoids automatic grades or motivational scoring.
