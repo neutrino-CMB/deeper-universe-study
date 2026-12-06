@@ -343,7 +343,7 @@ private fun HomeScreen(
                 Text("N E X U S", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("YOUR PERSONAL LEARNING SYSTEM", color = Muted, fontSize = 9.sp)
             }
-            Text("✦", color = Ice, fontSize = 25.sp, modifier = Modifier.clickable(onClick = onOpenProviders))
+            Text("AI ⚙", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onOpenProviders))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("TODAY · STUDY OVERVIEW", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
