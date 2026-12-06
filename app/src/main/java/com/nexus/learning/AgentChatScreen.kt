@@ -49,7 +49,6 @@ internal fun AgentChatScreen(
     agentAvatarEmoji: String,
     providers: List<ProviderPreset>,
     selectedProviderId: String,
-    isSending: Boolean,
     onSelectProvider: (String) -> Unit,
     onSend: suspend (String, String) -> Unit,
     onOpenProviderSettings: () -> Unit,
@@ -59,6 +58,7 @@ internal fun AgentChatScreen(
     onClearChat: () -> Unit
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
     var showProfileDialog by rememberSaveable { mutableStateOf(false) }
     var editUserName by remember(showProfileDialog, userName) { mutableStateOf(userName) }
     var editAgentName by remember(showProfileDialog, agentName) { mutableStateOf(agentName) }
@@ -66,6 +66,17 @@ internal fun AgentChatScreen(
     var editAgentEmoji by remember(showProfileDialog, agentAvatarEmoji) { mutableStateOf(agentAvatarEmoji) }
     val scope = rememberCoroutineScope()
     val selectedProvider = providers.firstOrNull { it.id == selectedProviderId } ?: providers.firstOrNull()
+    val submitMessage: () -> Unit = {
+        val text = draft.trim()
+        val providerId = selectedProvider?.id
+        if (text.isNotEmpty() && !sending && providerId != null) {
+            draft = ""
+            scope.launch {
+                sending = true
+                try { onSend(text, providerId) } finally { sending = false }
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(ChatBackground).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -168,7 +179,7 @@ internal fun AgentChatScreen(
                             }
                         }
                     }
-                    if (isSending) {
+                    if (sending) {
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AvatarView(agentAvatarPath, agentAvatarEmoji, 30)
