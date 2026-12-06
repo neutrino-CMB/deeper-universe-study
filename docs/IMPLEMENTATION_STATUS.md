@@ -18,13 +18,13 @@
 
 ## Not yet implemented
 
-- Full task editing/deletion, drag-and-drop ordering, duration tracking, and a richer week calendar.
+- Duplicate / reorder tasks, free-time checks, workload capacity, and approved automatic rescheduling.
 - Vocabulary bulk import, spelling/listening/pronunciation practice, example management, and review analytics.
 - Mistake editing/deletion, image capture/attachments, OCR, tag editor, and knowledge-point linking.
 - Learning-memory editing, deletion, search, and AI-assisted retrieval.
 - Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
 - Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
-- Scheduled notifications, runtime permission onboarding, and battery/OEM behavior validation.
+- Reminder lead-time settings, quiet hours, recurring tasks, and battery/OEM behavior validation.
 - App-managed encrypted export/import and backup.
 
 ## Security notes
@@ -41,7 +41,7 @@
 - Run #21 succeeded with vocabulary UI/review, provider catalog, and Keystore credential storage (commit `ce3b789`).
 - Run #26 succeeded with mistake and learning-memory screens (commit `1e3643a`).
 - Run #27 succeeded with the date/time scheduler and Plan screen (commit `5bace1b`).
-- Provider settings / connection-test UI and current CI deduplication are newer; final CI verification is pending.
+- Provider settings and minimal connection test are implemented; full chat/streaming remains outstanding.
 - HarmonyOS device install and runtime compatibility are not yet tested.
 
 
@@ -102,3 +102,21 @@ Validation is pending in GitHub Actions. Device-level background / process-death
 - Each day in the weekly planner has a reflection editor showing completed / partial / deferred task counts, planned minutes, actual tracked minutes, and unfinished task names.
 - The student can save what worked, blockers, and the next adjustment; the reflection is stored locally and can be reopened and edited.
 - The review is evidence-led and avoids automatic grades or motivational scoring.
+
+
+## Weekly planning review — 2026-12-06
+
+Implemented on `feat/chinese-weekly-planner` (PR #4):
+
+- Room schema version 5 adds `weekly_reviews`, keyed by Monday's local date, with a 4 → 5 migration.
+- The weekly planner has a review entry point for each displayed week.
+- The review summarizes planned tasks, completed tasks, completion rate, estimated minutes, actual tracked minutes, and unfinished task names.
+- The student can save and reopen notes about what worked, blockers, and the next week's focus.
+- Active-session elapsed time is included once, without double-counting its already accumulated duration.
+- Earlier task, session, and daily-review data are preserved by the additive migration.
+
+## Latest validation
+
+- GitHub Actions run #47651165723 succeeded for commit `9ac7407b0d410d69a6095a38971e19918afa5af5`.
+- Unit tests, Debug APK build, and APK artifact upload all succeeded.
+- Device installation, Room migration on an existing installation, and HarmonyOS runtime behavior remain unverified.
