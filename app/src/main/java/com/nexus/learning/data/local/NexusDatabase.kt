@@ -50,6 +50,27 @@ data class GoalProgressLogEntity(
 )
 
 
+
+@Entity(
+    tableName = "goal_review_logs",
+    foreignKeys = [ForeignKey(
+        entity = SixWeekGoalEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["goalId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["goalId"]), Index(value = ["reviewedAtMillis"]), Index(value = ["nextDueAtMillis"])]
+)
+data class GoalReviewLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val masteryLevel: String,
+    val note: String = "",
+    val reviewedAtMillis: Long = System.currentTimeMillis(),
+    val intervalDays: Int,
+    val nextDueAtMillis: Long
+)
+
 @Entity(
     tableName = "goal_subtopics",
     foreignKeys = [ForeignKey(
@@ -303,6 +324,19 @@ interface GoalProgressLogDao {
 }
 
 
+
+@Dao
+interface GoalReviewLogDao {
+    @Query("SELECT * FROM goal_review_logs ORDER BY reviewedAtMillis DESC")
+    fun observeAll(): Flow<List<GoalReviewLogEntity>>
+
+    @Query("SELECT * FROM goal_review_logs WHERE goalId = :goalId ORDER BY reviewedAtMillis DESC")
+    fun observeForGoal(goalId: Long): Flow<List<GoalReviewLogEntity>>
+
+    @Insert
+    suspend fun insert(log: GoalReviewLogEntity): Long
+}
+
 @Dao
 interface GoalSubtopicDao {
     @Query("SELECT * FROM goal_subtopics ORDER BY goalId ASC, sortOrder ASC, createdAtMillis ASC")
@@ -528,9 +562,10 @@ interface VocabularyReviewLogDao {
         SixWeekGoalEntity::class,
         GoalProgressLogEntity::class,
         GoalSubtopicEntity::class,
-        SubtopicActivityEntity::class
+        SubtopicActivityEntity::class,
+        GoalReviewLogEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -550,6 +585,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun goalProgressLogDao(): GoalProgressLogDao
     abstract fun goalSubtopicDao(): GoalSubtopicDao
     abstract fun subtopicActivityDao(): SubtopicActivityDao
+    abstract fun goalReviewLogDao(): GoalReviewLogDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -767,6 +803,27 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS goal_review_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        goalId INTEGER NOT NULL,
+                        masteryLevel TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        reviewedAtMillis INTEGER NOT NULL,
+                        intervalDays INTEGER NOT NULL,
+                        nextDueAtMillis INTEGER NOT NULL,
+                        FOREIGN KEY(goalId) REFERENCES six_week_goals(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_review_logs_goalId ON goal_review_logs(goalId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_review_logs_reviewedAtMillis ON goal_review_logs(reviewedAtMillis)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_review_logs_nextDueAtMillis ON goal_review_logs(nextDueAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -776,7 +833,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { INSTANCE = it }
             }
     }
 }
