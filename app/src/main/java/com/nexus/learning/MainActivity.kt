@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         val credentialVault = LocalCredentialVault(applicationContext)
         val providerSettingsStore = ProviderSettingsStore(applicationContext)
         val agentProfileStore = AgentProfileStore(applicationContext)
+        val examProfileStore = ExamProfileStore(applicationContext)
         val chatDao = database.chatMessageDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
             var userAvatarEmoji by remember { mutableStateOf(agentProfileStore.userAvatarEmoji) }
             var agentAvatarEmoji by remember { mutableStateOf(agentProfileStore.agentAvatarEmoji) }
             var selectedProviderId by remember { mutableStateOf(agentProfileStore.selectedProviderId) }
+            var examDateMillis by remember { mutableLongStateOf(examProfileStore.examDateMillis) }
             var pendingAvatarTarget by remember { mutableStateOf("user") }
             val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 if (uri != null) {
@@ -169,6 +171,11 @@ class MainActivity : ComponentActivity() {
                     userAvatarEmoji = userAvatarEmoji,
                     agentAvatarEmoji = agentAvatarEmoji,
                     selectedProviderId = selectedProviderId,
+                    examDateMillis = examDateMillis,
+                    onSaveExamDate = { dateMillis ->
+                        examProfileStore.examDateMillis = dateMillis
+                        examDateMillis = dateMillis
+                    },
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
@@ -460,6 +467,8 @@ private fun NexusApp(
     userAvatarEmoji: String,
     agentAvatarEmoji: String,
     selectedProviderId: String,
+    examDateMillis: Long,
+    onSaveExamDate: (Long) -> Unit,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
@@ -513,6 +522,8 @@ private fun NexusApp(
                     studySessions = studySessions,
                     words = words,
                     mistakes = mistakes,
+                    examDateMillis = examDateMillis,
+                    onSaveExamDate = onSaveExamDate,
                     onToggle = onToggleTask,
                     onAddTask = onAddTask,
                     onNavigate = { page = it },
@@ -592,6 +603,8 @@ private fun HomeScreen(
     studySessions: List<StudySessionEntity>,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
+    examDateMillis: Long,
+    onSaveExamDate: (Long) -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onNavigate: (Page) -> Unit,
@@ -646,6 +659,58 @@ private fun HomeScreen(
             Text("今日学习总览", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("把今天安排好。", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("目标清晰，一步一步完成。", color = Muted, fontSize = 13.sp)
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel2),
+            shape = RoundedCornerShape(17.dp),
+            modifier = Modifier.fillMaxWidth().clickable {
+                val initial = if (examDateMillis > 0L) Calendar.getInstance().apply { timeInMillis = examDateMillis }
+                    else Calendar.getInstance()
+                DatePickerDialog(
+                    context,
+                    { _, year, month, day ->
+                        val selected = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, year)
+                            set(Calendar.MONTH, month)
+                            set(Calendar.DAY_OF_MONTH, day)
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        onSaveExamDate(selected)
+                    },
+                    initial.get(Calendar.YEAR),
+                    initial.get(Calendar.MONTH),
+                    initial.get(Calendar.DAY_OF_MONTH)
+                ).show()
+            }
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("高考 / 目标考试倒计时", color = Muted, fontSize = 9.sp)
+                    if (examDateMillis > 0L) {
+                        val todayStart = Calendar.getInstance().apply {
+                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        val daysLeft = ((examDateMillis - todayStart) / 86_400_000L).toInt()
+                        Text(
+                            if (daysLeft >= 0) "还有 $daysLeft 天" else "考试日期已过，请更新",
+                            color = Ice, fontSize = 19.sp, fontWeight = FontWeight.Bold
+                        )
+                        Text(SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(examDateMillis)), color = Muted, fontSize = 9.sp)
+                    } else {
+                        Text("设置你的考试日期", color = Ice, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("不预设地区日期，由你自己确定", color = Muted, fontSize = 9.sp)
+                    }
+                }
+                Text("设置 ›", color = Ice, fontSize = 11.sp)
+            }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
