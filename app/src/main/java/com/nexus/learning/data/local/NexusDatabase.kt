@@ -57,6 +57,16 @@ data class StudySessionEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
+
+@Entity(tableName = "daily_reviews")
+data class DailyReviewEntity(
+    @PrimaryKey val dateKey: String,
+    val wins: String = "",
+    val blockers: String = "",
+    val nextStep: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "vocabulary")
 data class VocabularyEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -122,6 +132,16 @@ data class VocabularyReviewLogEntity(
     val nextIntervalDays: Int,
     val nextDueAtMillis: Long
 )
+
+
+@Dao
+interface DailyReviewDao {
+    @Query("SELECT * FROM daily_reviews ORDER BY dateKey DESC")
+    fun observeAll(): Flow<List<DailyReviewEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(review: DailyReviewEntity)
+}
 
 @Dao
 interface StudyTaskDao {
@@ -227,9 +247,10 @@ interface VocabularyReviewLogDao {
         MistakeEntity::class,
         LearningMemoryEntity::class,
         VocabularyReviewLogEntity::class,
-        StudySessionEntity::class
+        StudySessionEntity::class,
+        DailyReviewEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -239,6 +260,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun learningMemoryDao(): LearningMemoryDao
     abstract fun vocabularyReviewLogDao(): VocabularyReviewLogDao
     abstract fun studySessionDao(): StudySessionDao
+    abstract fun dailyReviewDao(): DailyReviewDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -267,6 +289,21 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS daily_reviews (
+                        dateKey TEXT NOT NULL,
+                        wins TEXT NOT NULL,
+                        blockers TEXT NOT NULL,
+                        nextStep TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        PRIMARY KEY(dateKey)
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -276,7 +313,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
