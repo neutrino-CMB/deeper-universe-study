@@ -40,10 +40,10 @@ object ProviderCatalog {
             baseUrl = "https://open.bigmodel.cn/api/paas/v4",
             chatPath = "/chat/completions",
             authStyle = ApiAuthStyle.BEARER,
-            defaultModelId = null,
-            selectableModelIds = emptyList(),
+            defaultModelId = "glm-5.4",
+            selectableModelIds = listOf("glm-5.4", "glm-5.2", "glm-5.3-flash"),
             supportsStreaming = true,
-            note = "模型 ID 按账号权限配置；部分参数和能力具有 GLM 专有差异。"
+            note = "默认示例为 glm-5.4；具体可用模型取决于账号权限，部分参数和能力具有 GLM 专有差异。"
         ),
         ProviderPreset(
             id = "deepseek_v41",
