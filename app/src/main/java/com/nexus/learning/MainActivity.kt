@@ -257,7 +257,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onUpdateSixWeekGoal = { goal ->
                         lifecycleScope.launch {
-                            sixWeekGoalDao.update(goal.copy(updatedAtMillis = System.currentTimeMillis()))
+                            val updated = goal.copy(updatedAtMillis = System.currentTimeMillis())
+                            sixWeekGoalDao.update(updated)
+                            goalReviewReminderScheduler.schedule(
+                                updated.id, updated.subject, updated.module, updated.nextReviewAtMillis
+                            )
                         }
                     },
                     onAddGoalProgress = { goalId, amount, note ->
