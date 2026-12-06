@@ -426,19 +426,6 @@ private fun HomeScreen(
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showAddDialog = true })
         }
-        if (conflictingTaskIds.isNotEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF382637)),
-                shape = RoundedCornerShape(13.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("发现时间安排冲突", color = Color(0xFFFFB0B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("${conflictingTaskIds.size} 项任务与其他任务的预计用时重叠。请编辑时间或顺延任务，避免计划排得过满。",
-                        color = Ink, fontSize = 10.sp, lineHeight = 15.sp)
-                }
-            }
-        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
             if (tasks.isEmpty()) {
                 item {
@@ -994,6 +981,19 @@ private fun PlanScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("计划任务：${weekTasks.size} 项", color = Muted, fontSize = 10.sp)
                     Text("预计学习：${totalMinutes / 60}小时${totalMinutes % 60}分钟", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        if (conflictingTaskIds.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF382637)),
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("发现时间安排冲突", color = Color(0xFFFFB0B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("${conflictingTaskIds.size} 项任务与其他任务的预计用时重叠。请编辑时间或顺延任务，避免计划排得过满。",
+                        color = Ink, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
         }
