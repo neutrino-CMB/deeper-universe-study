@@ -52,6 +52,9 @@ internal fun SixWeekGoalsScreen(
     var showSubtopicEditor by rememberSaveable { mutableStateOf(false) }
     var showActivityEditor by rememberSaveable { mutableStateOf(false) }
     var showReviewEditor by rememberSaveable { mutableStateOf(false) }
+    var showProgressEditor by rememberSaveable { mutableStateOf(false) }
+    var progressAmountText by rememberSaveable { mutableStateOf("1") }
+    var progressNote by rememberSaveable { mutableStateOf("") }
     var masteryLevel by rememberSaveable { mutableStateOf("模糊") }
     var reviewNote by rememberSaveable { mutableStateOf("") }
     var selectedGoalId by rememberSaveable { mutableLongStateOf(0L) }
@@ -203,6 +206,12 @@ internal fun SixWeekGoalsScreen(
                                     }
                                     TextButton(onClick = {
                                         selectedGoalId = goal.id
+                                        progressAmountText = "1"
+                                        progressNote = ""
+                                        showProgressEditor = true
+                                    }) { Text("自定义", color = GoalIce, fontSize = 10.sp) }
+                                    TextButton(onClick = {
+                                        selectedGoalId = goal.id
                                         masteryLevel = "模糊"
                                         reviewNote = ""
                                         showReviewEditor = true
@@ -238,6 +247,35 @@ internal fun SixWeekGoalsScreen(
         )
     }
 
+
+    if (showProgressEditor) {
+        val selectedGoal = goals.firstOrNull { it.id == selectedGoalId }
+        AlertDialog(
+            onDismissRequest = { showProgressEditor = false },
+            containerColor = GoalPanel,
+            title = { Text("记录学习进度", color = GoalInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(selectedGoal?.let { "${it.subject} / ${it.module}" } ?: "学习目标", color = GoalMuted, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = progressAmountText,
+                        onValueChange = { progressAmountText = it.filter(Char::isDigit).take(6) },
+                        label = { Text("本次完成数量（${selectedGoal?.progressUnit ?: "个"}）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    OutlinedTextField(progressNote, { progressNote = it }, label = { Text("备注（可选）") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = (progressAmountText.toIntOrNull() ?: 0) > 0, onClick = {
+                    onAddProgress(selectedGoalId, progressAmountText.toInt(), progressNote.ifBlank { "自定义进度打卡" })
+                    showProgressEditor = false
+                }) { Text("保存进度", color = GoalIce) }
+            },
+            dismissButton = { TextButton(onClick = { showProgressEditor = false }) { Text("取消", color = GoalMuted) } }
+        )
+    }
 
     if (showReviewEditor) {
         val selectedGoal = goals.firstOrNull { it.id == selectedGoalId }
