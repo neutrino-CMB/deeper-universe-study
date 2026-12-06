@@ -15,6 +15,7 @@ NEXUS is a local-first native Android learning companion for weekly planning, da
 ## Current modules
 - Home dashboard with task creation, date/time scheduling, completion, and daily progress.
 - Plan screen grouping persisted tasks by date.
+- WorkManager task reminders, cancelled when a task is completed.
 - Vocabulary cards with due review and an SM-2-inspired schedule.
 - Mistake notebook for question text and written analysis.
 - Learning memory notes with categories.
@@ -30,14 +31,17 @@ See [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md) for public endpoi
 - Android Jetpack Compose
 - Room database
 - Gradle Kotlin DSL
+- WorkManager for task reminders
 - GitHub Actions for debug APK builds
 
 ## Build
 Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run. Debug APKs are for testing, not production distribution.
 
 ## Validation
-- GitHub Actions builds #5, #14, #21, #26, and #27 succeeded.
-- Build #27 includes Room persistence, task scheduling, vocabulary review, mistakes, and learning-memory screens.
-- Provider settings and the connection-test UI are newer and still require a successful fresh CI build.
-- HarmonyOS device installation and runtime compatibility have not yet been tested.
+- Latest verified GitHub Actions build: **#45**, successful on 2026-12-06 (commit `533ff2643ce61dcd1d646186e2d2eefb3c74fee5`).
+- Build #45 compiled the WorkManager reminder integration and uploaded the `nexus-debug-apk` artifact.
+- Earlier successful milestones include builds #5, #14, #21, #26, and #27.
+- CI success confirms compilation and artifact upload; notification delivery and HarmonyOS runtime compatibility still require target-device testing.
 - Android cloud backup is currently disabled until NEXUS adds a safe export/backup flow for encrypted credentials and learning data.
+
+See [implementation status](docs/IMPLEMENTATION_STATUS.md) and [roadmap](docs/ROADMAP.md) for the current feature checklist.
