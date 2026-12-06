@@ -34,8 +34,8 @@ NEXUS is a local-first Android learning companion designed around a student's re
 The GitHub Actions workflow builds a debug APK on pushes and manual dispatch. Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run.
 
 ## Current status
-- A debug APK was successfully produced by GitHub Actions run #5 (commit `f91dbc9`).
-- Room-backed tables now exist for tasks, vocabulary, mistakes, learning memory, and vocabulary review history.
+- Debug APK builds succeeded on GitHub Actions runs #5 and #14; run #14 includes Room persistence and task create/complete (commit `20a31f2`).
+- Room-backed tables exist for tasks, vocabulary, mistakes, learning memory, and vocabulary review history.
 - The home screen can create tasks and persist completion state.
-- The newer Room-backed change set still needs a fresh CI build and install test on the target HarmonyOS device.
+- Later additions (scheduled-time picker, provider catalog, encrypted credential vault, vocabulary review UI) still need a fresh CI build; HarmonyOS installation/runtime compatibility has not yet been tested.
 - Detailed provider settings and security requirements are in [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md).
