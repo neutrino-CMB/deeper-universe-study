@@ -4,6 +4,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -49,7 +51,7 @@ internal fun AgentChatScreen(
     selectedProviderId: String,
     isSending: Boolean,
     onSelectProvider: (String) -> Unit,
-    onSend: suspend (String) -> Unit,
+    onSend: suspend (String, String) -> Unit,
     onOpenProviderSettings: () -> Unit,
     onSaveProfile: (String, String, String, String) -> Unit,
     onPickUserAvatar: () -> Unit,
@@ -198,7 +200,7 @@ internal fun AgentChatScreen(
                     val text = draft.trim()
                     if (text.isNotEmpty() && !isSending && selectedProvider != null) {
                         draft = ""
-                        scope.launch { onSend(text) }
+                        scope.launch { onSend(text, selectedProvider.id) }
                     }
                 }),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -231,7 +233,7 @@ internal fun AgentChatScreen(
             containerColor = ChatPanel,
             title = { Text("个性化对话", color = ChatInk) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("你的昵称与头像", color = ChatIce, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     OutlinedTextField(editUserName, { editUserName = it }, label = { Text("你的昵称") }, singleLine = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
