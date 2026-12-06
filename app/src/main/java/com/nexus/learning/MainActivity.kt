@@ -1,9 +1,13 @@
 package com.nexus.learning
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.app.TimePickerDialog
 import android.app.DatePickerDialog
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +46,8 @@ import com.nexus.learning.ai.ProviderSettingsStore
 import com.nexus.learning.domain.vocabulary.ReviewGrade
 import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
+import com.nexus.learning.reminders.TaskReminderScheduler
+import com.nexus.learning.reminders.TaskReminderWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +81,11 @@ class MainActivity : ComponentActivity() {
         val memoryDao = database.learningMemoryDao()
         val credentialVault = LocalCredentialVault(applicationContext)
         val providerSettingsStore = ProviderSettingsStore(applicationContext)
+        val reminderScheduler = TaskReminderScheduler(applicationContext)
+        TaskReminderWorker.createNotificationChannel(applicationContext)
+        val notificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { }
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
@@ -104,24 +115,39 @@ class MainActivity : ComponentActivity() {
                     onToggleTask = { task ->
                         val now = System.currentTimeMillis()
                         lifecycleScope.launch {
-                            taskDao.update(
-                                task.copy(
-                                    isCompleted = !task.isCompleted,
-                                    completedAtMillis = if (!task.isCompleted) now else null,
-                                    updatedAtMillis = now
-                                )
+                            val updatedTask = task.copy(
+                                isCompleted = !task.isCompleted,
+                                completedAtMillis = if (!task.isCompleted) now else null,
+                                updatedAtMillis = now
                             )
+                            taskDao.update(updatedTask)
+                            if (updatedTask.isCompleted) {
+                                reminderScheduler.cancel(updatedTask.id)
+                            } else {
+                                reminderScheduler.schedule(
+                                    updatedTask.id,
+                                    updatedTask.title,
+                                    updatedTask.subject,
+                                    updatedTask.scheduledAtMillis
+                                )
+                            }
                         }
                     },
                     onAddTask = { title, subject, scheduledAtMillis ->
                         lifecycleScope.launch {
-                            taskDao.insert(
+                            val taskId = taskDao.insert(
                                 StudyTaskEntity(
                                     title = title,
                                     subject = subject,
                                     scheduledAtMillis = scheduledAtMillis
                                 )
                             )
+                            reminderScheduler.schedule(taskId, title, subject, scheduledAtMillis)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                         }
                     },
                     onAddWord = { term, meaning ->
