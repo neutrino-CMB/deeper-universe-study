@@ -60,3 +60,18 @@ Still not implemented:
 - Target-device runtime validation.
 
 The weekly view is a first functional planning slice, not completion of the full planning system.
+
+
+## Planning execution slice 2 — 2026-12-06
+
+Additional implementation on `feat/chinese-weekly-planner`:
+- Edit task title, subject, estimated duration, date, and time from the weekly plan.
+- Delete tasks with a confirmation dialog; the corresponding reminder is cancelled.
+- Quick action to postpone a task by one day; reminder schedule is updated.
+- Detect overlapping task time windows using each task's estimated duration and flag affected tasks in the weekly view.
+
+Not yet implemented:
+- Start / pause / finish actions and actual elapsed-time tracking.
+- Partial / postponed task states and automatic rescheduling proposals.
+- Workload capacity and free-time planning.
+- Weekly review.
