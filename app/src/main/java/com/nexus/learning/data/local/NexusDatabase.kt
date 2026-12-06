@@ -142,6 +142,9 @@ interface StudyTaskDao {
 
 @Dao
 interface StudySessionDao {
+    @Query("SELECT * FROM study_sessions ORDER BY createdAtMillis DESC")
+    fun observeAll(): Flow<List<StudySessionEntity>>
+
     @Query("SELECT * FROM study_sessions WHERE endedAtMillis IS NULL ORDER BY createdAtMillis DESC LIMIT 1")
     fun observeActive(): Flow<StudySessionEntity?>
 
