@@ -8,8 +8,8 @@ NEXUS is a local-first Android learning companion designed around a student's re
 ## Product principles
 - **Student-owned data:** core learning records live locally and can be exported.
 - **AI as an assistant, not the source of truth:** AI proposes; the student reviews and approves changes.
-- **Provider-independent:** DeepSeek, GLM, and other compatible model APIs can be added behind adapters.
-- **Useful offline:** schedules, task check-ins, vocabulary review, and mistake records remain available without a network connection.
+- **Provider-independent:** initial AI providers are China Telecom TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1, behind independent adapters.
+- **Useful offline:** schedules, task check-ins, vocabulary review, and mistake records should remain available without a network connection.
 - **Supportive accountability:** reminders can be persistent and configurable, but the app never blocks device use or claims it can force a person to study.
 
 ## Planned modules
@@ -31,7 +31,11 @@ NEXUS is a local-first Android learning companion designed around a student's re
 - GitHub Actions for APK builds
 
 ## Build
-The repository includes a GitHub Actions workflow that builds a debug APK. Open **Actions**, select the Android build workflow, and download the `app-debug` artifact from a successful run.
+The GitHub Actions workflow builds a debug APK on pushes and manual dispatch. Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run.
 
-## Status
-Early development scaffold. Features and device compatibility will be validated incrementally, including on the target HarmonyOS device.
+## Current status
+- A debug APK was successfully produced by GitHub Actions run #5 (commit `f91dbc9`).
+- Room-backed tables now exist for tasks, vocabulary, mistakes, learning memory, and vocabulary review history.
+- The home screen can create tasks and persist completion state.
+- The newer Room-backed change set still needs a fresh CI build and install test on the target HarmonyOS device.
+- Detailed provider settings and security requirements are in [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md).
