@@ -280,6 +280,14 @@ class MainActivity : ComponentActivity() {
                     onSaveAgentProfile = { newUserName, newAgentName, newUserEmoji, newAgentEmoji ->
                         agentProfileStore.userName = newUserName
                         agentProfileStore.agentName = newAgentName
+                        if (newUserEmoji != userAvatarEmoji) {
+                            agentProfileStore.userAvatarPath = ""
+                            userAvatarPath = ""
+                        }
+                        if (newAgentEmoji != agentAvatarEmoji) {
+                            agentProfileStore.agentAvatarPath = ""
+                            agentAvatarPath = ""
+                        }
                         agentProfileStore.userAvatarEmoji = newUserEmoji
                         agentProfileStore.agentAvatarEmoji = newAgentEmoji
                         userName = agentProfileStore.userName
