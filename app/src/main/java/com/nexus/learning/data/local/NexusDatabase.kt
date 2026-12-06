@@ -231,7 +231,7 @@ data class VocabularyReviewLogEntity(
 
 @Dao
 interface SixWeekGoalDao {
-    @Query("SELECT * FROM six_week_goals ORDER BY priority DESC, nextReviewAtMillis ASC, subject ASC")
+    @Query("SELECT * FROM six_week_goals ORDER BY CASE priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END, nextReviewAtMillis ASC, subject ASC")
     fun observeAll(): Flow<List<SixWeekGoalEntity>>
     @Insert suspend fun insert(goal: SixWeekGoalEntity): Long
     @Update suspend fun update(goal: SixWeekGoalEntity)
