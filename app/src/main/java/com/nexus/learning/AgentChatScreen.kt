@@ -209,10 +209,7 @@ internal fun AgentChatScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = {
                     val text = draft.trim()
-                    if (text.isNotEmpty() && !isSending && selectedProvider != null) {
-                        draft = ""
-                        scope.launch { onSend(text, selectedProvider.id) }
-                    }
+                    submitMessage()
                 }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = ChatInk,
@@ -225,13 +222,13 @@ internal fun AgentChatScreen(
             IconButton(
                 onClick = {
                     val text = draft.trim()
-                    if (text.isNotEmpty() && !isSending && selectedProvider != null) {
+                    if (text.isNotEmpty() && !sending && selectedProvider != null) {
                         draft = ""
                         scope.launch { onSend(text) }
                     }
                 },
-                enabled = draft.isNotBlank() && !isSending && selectedProvider != null,
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (draft.isNotBlank() && !isSending && selectedProvider != null) ChatIce else ChatPanelAlt)
+                enabled = draft.isNotBlank() && !sending && selectedProvider != null,
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (draft.isNotBlank() && !sending && selectedProvider != null) ChatIce else ChatPanelAlt)
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = ChatBackground)
             }
