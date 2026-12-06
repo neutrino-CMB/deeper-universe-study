@@ -38,6 +38,7 @@ import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.StudySessionEntity
 import com.nexus.learning.data.local.DailyReviewEntity
+import com.nexus.learning.data.local.WeeklyReviewEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
         val taskDao = database.studyTaskDao()
         val sessionDao = database.studySessionDao()
         val dailyReviewDao = database.dailyReviewDao()
+        val weeklyReviewDao = database.weeklyReviewDao()
         val vocabularyDao = database.vocabularyDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
             val activeSession by sessionDao.observeActive().collectAsState(initial = null)
             val studySessions by sessionDao.observeAll().collectAsState(initial = emptyList())
             val dailyReviews by dailyReviewDao.observeAll().collectAsState(initial = emptyList())
+            val weeklyReviews by weeklyReviewDao.observeAll().collectAsState(initial = emptyList())
             var savedProviderIds by remember {
                 mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
             }
@@ -196,6 +199,17 @@ class MainActivity : ComponentActivity() {
                                 wins = wins,
                                 blockers = blockers,
                                 nextStep = nextStep,
+                                updatedAtMillis = System.currentTimeMillis()
+                            ))
+                        }
+                    },
+                    onSaveWeeklyReview = { weekStartKey, wins, blockers, nextWeekFocus ->
+                        lifecycleScope.launch {
+                            weeklyReviewDao.upsert(WeeklyReviewEntity(
+                                weekStartKey = weekStartKey,
+                                wins = wins,
+                                blockers = blockers,
+                                nextWeekFocus = nextWeekFocus,
                                 updatedAtMillis = System.currentTimeMillis()
                             ))
                         }
@@ -329,6 +343,7 @@ private fun NexusApp(
     activeSession: StudySessionEntity?,
     studySessions: List<StudySessionEntity>,
     dailyReviews: List<DailyReviewEntity>,
+    weeklyReviews: List<WeeklyReviewEntity>,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
@@ -340,6 +355,7 @@ private fun NexusApp(
     onResumeSession: (StudySessionEntity) -> Unit,
     onFinishSession: (StudySessionEntity) -> Unit,
     onSaveDailyReview: (String, String, String, String) -> Unit,
+    onSaveWeeklyReview: (String, String, String, String) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -381,6 +397,7 @@ private fun NexusApp(
                     activeSession = activeSession,
                     studySessions = studySessions,
                     dailyReviews = dailyReviews,
+                    weeklyReviews = weeklyReviews,
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -389,6 +406,7 @@ private fun NexusApp(
                     onResumeSession = onResumeSession,
                     onFinishSession = onFinishSession,
                     onSaveDailyReview = onSaveDailyReview,
+                    onSaveWeeklyReview = onSaveWeeklyReview,
                     onGoHome = { page = Page.HOME }
                 )
                 Page.WORDS -> VocabularyScreen(
@@ -975,6 +993,7 @@ private fun PlanScreen(
     activeSession: StudySessionEntity?,
     studySessions: List<StudySessionEntity>,
     dailyReviews: List<DailyReviewEntity>,
+    weeklyReviews: List<WeeklyReviewEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -983,6 +1002,7 @@ private fun PlanScreen(
     onResumeSession: (StudySessionEntity) -> Unit,
     onFinishSession: (StudySessionEntity) -> Unit,
     onSaveDailyReview: (String, String, String, String) -> Unit,
+    onSaveWeeklyReview: (String, String, String, String) -> Unit,
     onGoHome: () -> Unit
 ) {
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -990,6 +1010,7 @@ private fun PlanScreen(
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var reviewDateKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var weeklyReviewOpen by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activeSession?.id, activeSession?.isPaused) {
@@ -1073,7 +1094,12 @@ private fun PlanScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("本周执行情况", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("$completed / ${weekTasks.size} 项完成", color = Ice, fontSize = 11.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$completed / ${weekTasks.size} 项完成", color = Ice, fontSize = 11.sp)
+                        TextButton(onClick = { weeklyReviewOpen = true }, contentPadding = PaddingValues(start = 6.dp, end = 0.dp)) {
+                            Text(if (weeklyReviews.any { it.weekStartKey == dayKey(startMillis) }) "查看周复盘" else "周复盘", color = Ice, fontSize = 10.sp)
+                        }
+                    }
                 }
                 LinearProgressIndicator(
                     progress = { if (weekTasks.isEmpty()) 0f else completed.toFloat() / weekTasks.size },
@@ -1361,6 +1387,47 @@ private fun PlanScreen(
         )
     }
 
+    if (weeklyReviewOpen) {
+        val weekKey = dayKey(startMillis)
+        val saved = weeklyReviews.firstOrNull { it.weekStartKey == weekKey }
+        val weekSessionMillis = studySessions
+            .filter { it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis }
+            .sumOf { it.accumulatedMillis } +
+            (activeSession?.takeIf { it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis }
+                ?.let { sessionElapsed(it) } ?: 0L)
+        val weekDone = weekTasks.count { it.isCompleted || it.status == "COMPLETED" }
+        val weekUnfinished = weekTasks.filter { !it.isCompleted && it.status != "COMPLETED" }
+        var wins by rememberSaveable(weekKey) { mutableStateOf(saved?.wins.orEmpty()) }
+        var blockers by rememberSaveable(weekKey) { mutableStateOf(saved?.blockers.orEmpty()) }
+        var nextFocus by rememberSaveable(weekKey) { mutableStateOf(saved?.nextWeekFocus.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { weeklyReviewOpen = false },
+            containerColor = Panel,
+            title = { Text("$weekLabel · 每周复盘", color = Ink) },
+            text = {
+                Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("计划任务 ${weekTasks.size} 项 · 完成 $weekDone 项 · 完成率 ${if (weekTasks.isEmpty()) 0 else weekDone * 100 / weekTasks.size}%", color = Ice, fontSize = 11.sp)
+                    Text("预计学习 ${totalMinutes} 分钟 · 实际学习 ${weekSessionMillis / 60_000L} 分钟 · 学习时段 ${studySessions.count { it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis }} 段", color = Mint, fontSize = 10.sp)
+                    if (weekUnfinished.isNotEmpty()) {
+                        Text("尚未完成的任务", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        weekUnfinished.forEach { Text("• ${it.title}（${when(it.status) { "DEFERRED" -> "已延期"; "PARTIAL" -> "部分完成"; "IN_PROGRESS" -> "进行中"; else -> "待处理" }}）", color = Muted, fontSize = 10.sp) }
+                    }
+                    Divider(color = Color(0xFF293B50))
+                    Text("这周哪些安排有效？", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(wins, { wins = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3, placeholder = { Text("记录有效的节奏、学习方法或时间安排") })
+                    Text("主要卡点是什么？", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(blockers, { blockers = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3, placeholder = { Text("哪些任务经常被挤压？原因是什么？") })
+                    Text("下周最重要的调整", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(nextFocus, { nextFocus = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3, placeholder = { Text("写下下周优先级或需要改变的一件事") })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onSaveWeeklyReview(weekKey, wins.trim(), blockers.trim(), nextFocus.trim()); weeklyReviewOpen = false }) { Text("保存周复盘", color = Ice) }
+            },
+            dismissButton = { TextButton(onClick = { weeklyReviewOpen = false }) { Text("关闭", color = Muted) } }
+        )
+    }
     statusTask?.let { task ->
         val choices = listOf(
             "PLANNED" to "待开始",
