@@ -33,8 +33,20 @@ data class SixWeekGoalEntity(
     val nextReviewAtMillis: Long,
     val lastReviewedAtMillis: Long? = null,
     @ColumnInfo(defaultValue = "''") val reviewNote: String = "",
+    @ColumnInfo(defaultValue = "'次'") val progressUnit: String = "次",
+    @ColumnInfo(defaultValue = "0") val totalTargetCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val weeklyTargetCount: Int = 0,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "goal_progress_logs", indices = [Index(value = ["goalId"]), Index(value = ["completedAtMillis"])])
+data class GoalProgressLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val amount: Int = 1,
+    val completedAtMillis: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "''") val note: String = ""
 )
 
 @Entity(tableName = "study_tasks")
@@ -239,6 +251,15 @@ interface SixWeekGoalDao {
 }
 
 @Dao
+interface GoalProgressLogDao {
+    @Query("SELECT * FROM goal_progress_logs ORDER BY completedAtMillis DESC")
+    fun observeAll(): Flow<List<GoalProgressLogEntity>>
+    @Insert suspend fun insert(log: GoalProgressLogEntity): Long
+    @Query("DELETE FROM goal_progress_logs WHERE goalId = :goalId")
+    suspend fun deleteForGoal(goalId: Long)
+}
+
+@Dao
 interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages ORDER BY createdAtMillis ASC, id ASC")
     fun observeAll(): Flow<List<ChatMessageEntity>>
@@ -424,9 +445,10 @@ interface VocabularyReviewLogDao {
         ChatMessageEntity::class,
         RecitationPassageEntity::class,
         RecitationSegmentEntity::class,
-        SixWeekGoalEntity::class
+        SixWeekGoalEntity::class,
+        GoalProgressLogEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -443,6 +465,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun recitationPassageDao(): RecitationPassageDao
     abstract fun recitationSegmentDao(): RecitationSegmentDao
     abstract fun sixWeekGoalDao(): SixWeekGoalDao
+    abstract fun goalProgressLogDao(): GoalProgressLogDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -605,6 +628,25 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE six_week_goals ADD COLUMN progressUnit TEXT NOT NULL DEFAULT '次'")
+                database.execSQL("ALTER TABLE six_week_goals ADD COLUMN totalTargetCount INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE six_week_goals ADD COLUMN weeklyTargetCount INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS goal_progress_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        goalId INTEGER NOT NULL,
+                        amount INTEGER NOT NULL DEFAULT 1,
+                        completedAtMillis INTEGER NOT NULL,
+                        note TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_progress_logs_goalId ON goal_progress_logs(goalId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_progress_logs_completedAtMillis ON goal_progress_logs(completedAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -614,7 +656,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
             }
     }
 }
