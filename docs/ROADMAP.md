@@ -25,7 +25,7 @@ Last updated: 2026-12-06
 - [x] Weekly task count, completion ratio, and estimated study time
 - [x] Edit task title, subject, estimated duration, date, and time\n- [x] Delete tasks with confirmation\n- [x] Quick reschedule by one day\n- [ ] Duplicate and reorder tasks
 - [ ] Explicit task states: planned, in progress, partial, postponed, completed
-- [ ] Start / pause / finish controls and actual time tracking
+- [x] Start / pause / finish controls and persistent actual time tracking
 - [x] Detect overlapping task time windows and flag conflicts\n- [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
 - [ ] Weekly goals and subject-level workload view
