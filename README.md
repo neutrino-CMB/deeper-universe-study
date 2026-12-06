@@ -3,7 +3,7 @@
 **Personal AI Learning System**  
 *To the deeper universe.*
 
-NEXUS is a local-first native Android learning companion for weekly planning, daily execution, vocabulary retention, spaced repetition, mistake analysis, and long-term learning memory.
+NEXUS is an open-source, local-first native Android study companion being built around a six-week exam goal: it should understand the student's targets, break them into modules, track weak points, coordinate daily plans, and guide recurring review. Vocabulary and chat are supporting tools, not the product's center.
 
 ## Product principles
 - **Student-owned data:** learning records are stored locally. Export/backup is still under development.
@@ -21,7 +21,7 @@ NEXUS is a local-first native Android learning companion for weekly planning, da
 - AI provider setup for model ID, custom HTTPS endpoint, personal API-key storage, and an explicit minimal connection test.
 
 ## Six-week goals and review loop
-Six-week subject/module goals are being added as a first-class local data model. The planned workflow tracks a baseline, target, weak points, priority, and next review date. A scheduled task is not proof of mastery: review outcomes must update the record.
+The Room v10 data foundation stores subject/module goals, baseline, target, weak points, priority, a 42-day window, and next review timestamps. The goal-entry UI, review outcome workflow, daily weak-point digest, printable mistake papers, and periodic retest loop are still in development. A scheduled task is not proof of mastery: review outcomes must update the record.
 
 ## AI providers
 The first supported configurations are TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1. Provider keys are personal and stored locally using Android Keystore-backed encryption. Do not add keys to GitHub or send them in chat. Custom relay endpoints are optional; use only an HTTPS relay you control or trust. A connection test sends a fixed short prompt only after explicit confirmation. Full AI chat/streaming integration is still in development.
@@ -36,7 +36,10 @@ See [AI provider integration](docs/AI_PROVIDER_INTEGRATION.md) for public endpoi
 - GitHub Actions for debug APK builds
 
 ## Build
-Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run. Debug APKs are for testing, not production distribution.
+Open **Actions**, select the Android debug APK workflow, and download the `nexus-debug-apk` artifact from a successful run. Debug APKs are for testing, not production distribution. See [release and update strategy](docs/RELEASES_AND_UPDATES.md) for the planned signed release and in-app update flow.
+
+## License
+NEXUS is distributed under the [MIT License](LICENSE).
 
 ## Validation
 - GitHub Actions builds #5, #14, #21, #26, and #27 succeeded.
