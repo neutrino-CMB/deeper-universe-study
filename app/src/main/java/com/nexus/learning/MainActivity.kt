@@ -19,6 +19,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.nexus.learning.data.local.NexusDatabase
+import com.nexus.learning.data.local.StudyTaskEntity
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Space = Color(0xFF080F1D)
 private val Panel = Color(0xFF111E30)
@@ -33,34 +40,65 @@ private enum class Page(val label: String, val glyph: String) {
     MISTAKES("Mistakes", "✎"), MEMORY("Memory", "◇")
 }
 
-private data class StudyTask(val time: String, val title: String, val subject: String)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { NexusApp() } }
+        val taskDao = NexusDatabase.getInstance(applicationContext).studyTaskDao()
+
+        setContent {
+            val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
+            MaterialTheme {
+                NexusApp(
+                    tasks = tasks,
+                    onToggleTask = { task ->
+                        val now = System.currentTimeMillis()
+                        lifecycleScope.launch {
+                            taskDao.update(
+                                task.copy(
+                                    isCompleted = !task.isCompleted,
+                                    completedAtMillis = if (!task.isCompleted) now else null,
+                                    updatedAtMillis = now
+                                )
+                            )
+                        }
+                    },
+                    onAddTask = { title, subject ->
+                        lifecycleScope.launch {
+                            taskDao.insert(
+                                StudyTaskEntity(
+                                    title = title,
+                                    subject = subject,
+                                    scheduledAtMillis = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun NexusApp() {
+private fun NexusApp(
+    tasks: List<StudyTaskEntity>,
+    onToggleTask: (StudyTaskEntity) -> Unit,
+    onAddTask: (String, String) -> Unit
+) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
-    var completed by rememberSaveable { mutableStateOf(setOf<Int>()) }
-    val tasks = listOf(
-        StudyTask("07:30", "英语单词复习", "英语 · 记忆"),
-        StudyTask("09:00", "数学导数专题训练", "数学 · 强化"),
-        StudyTask("14:00", "物理错题回顾", "物理 · 复盘")
-    )
     Column(Modifier.fillMaxSize().background(Space)) {
         Box(Modifier.weight(1f)) {
             when (page) {
-                Page.HOME -> HomeScreen(tasks, completed, onToggle = { i ->
-                    completed = if (i in completed) completed - i else completed + i
-                }, onNavigate = { page = it })
-                Page.PLAN -> SimplePage("WEEKLY PLAN", "把一周的目标，拆成今天可以完成的动作。", "计划编辑器即将接入。")
-                Page.WORDS -> SimplePage("VOCABULARY", "记住的不只是词义，还有真正能调用的语言。", "单词卡片、拼写默写与间隔重复队列正在开发。")
-                Page.MISTAKES -> SimplePage("MISTAKE LAB", "每一道错题，都应该留下下一次进步的线索。", "拍照录入、错误归因与知识点关联即将接入。")
-                Page.MEMORY -> SimplePage("LEARNING MEMORY", "让学习经历沉淀下来，而不是每次从零开始。", "可检索、可修改的个人学习档案即将接入。")
+                Page.HOME -> HomeScreen(
+                    tasks = tasks,
+                    onToggle = onToggleTask,
+                    onAddTask = onAddTask,
+                    onNavigate = { page = it }
+                )
+                Page.PLAN -> SimplePage("WEEKLY PLAN", "把一周的目标，拆成今天可以完成的动作。", "任务已经开始保存在本地数据库。完整周计划编辑器正在开发。")
+                Page.WORDS -> SimplePage("VOCABULARY", "记住的不只是词义，还有真正能调用的语言。", "单词、释义、复习日期和复习记录的数据表已经建立，卡片与练习界面接下来接入。")
+                Page.MISTAKES -> SimplePage("MISTAKE LAB", "每一道错题，都应该留下下一次进步的线索。", "错题内容、答案、分析、知识点标签和图片引用的数据表已经建立。")
+                Page.MEMORY -> SimplePage("LEARNING MEMORY", "让学习经历沉淀下来，而不是每次从零开始。", "个人学习记忆的数据表已经建立，后续会加入可检索与编辑界面。")
             }
         }
         NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
@@ -82,11 +120,16 @@ private fun NexusApp() {
 
 @Composable
 private fun HomeScreen(
-    tasks: List<StudyTask>,
-    completed: Set<Int>,
-    onToggle: (Int) -> Unit,
+    tasks: List<StudyTaskEntity>,
+    onToggle: (StudyTaskEntity) -> Unit,
+    onAddTask: (String, String) -> Unit,
     onNavigate: (Page) -> Unit
 ) {
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var newTitle by rememberSaveable { mutableStateOf("") }
+    var newSubject by rememberSaveable { mutableStateOf("") }
+    val completedCount = tasks.count { it.isCompleted }
+
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
@@ -111,15 +154,18 @@ private fun HomeScreen(
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("DAILY PROGRESS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("${completed.size} / ${tasks.size}", color = Ice, fontSize = 12.sp)
+                    Text("$completedCount / ${tasks.size}", color = Ice, fontSize = 12.sp)
                 }
                 LinearProgressIndicator(
-                    progress = { completed.size.toFloat() / tasks.size.coerceAtLeast(1) },
+                    progress = { if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = Ice, trackColor = Color(0xFF293B50)
                 )
-                Text(if (completed.size == tasks.size) "All sample tasks completed." else "Keep your focus on the next small step.",
-                    color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (tasks.isNotEmpty() && completedCount == tasks.size) "All tasks completed. Remember to take a break."
+                    else "Keep your focus on the next small step.",
+                    color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -130,13 +176,24 @@ private fun HomeScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text("TODAY'S TIMELINE", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("View plan  ›", color = Ice, fontSize = 11.sp,
-                modifier = Modifier.clickable { onNavigate(Page.PLAN) })
+            Text("＋ Add task", color = Ice, fontSize = 11.sp,
+                modifier = Modifier.clickable { showAddDialog = true })
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
-            items(tasks.indices.toList()) { index ->
-                val task = tasks[index]
-                TaskRow(task, index in completed) { onToggle(index) }
+            if (tasks.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "今天还没有任务。点右上角的 +，把第一件要做的事放进来。",
+                            Modifier.padding(16.dp), color = Muted, fontSize = 12.sp, lineHeight = 19.sp
+                        )
+                    }
+                }
+            } else {
+                items(tasks, key = { it.id }) { task ->
+                    TaskRow(task, onToggle = { onToggle(task) })
+                }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel2),
@@ -151,21 +208,62 @@ private fun HomeScreen(
             }
         }
     }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = Panel,
+            title = { Text("新建学习任务", color = Ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("任务内容") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newSubject,
+                        onValueChange = { newSubject = it },
+                        label = { Text("科目 / 分类（可选）") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTitle.isNotBlank(),
+                    onClick = {
+                        onAddTask(newTitle.trim(), newSubject.trim())
+                        newTitle = ""
+                        newSubject = ""
+                        showAddDialog = false
+                    }
+                ) { Text("保存", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("取消", color = Muted) }
+            }
+        )
+    }
 }
 
 @Composable
-private fun TaskRow(task: StudyTask, done: Boolean, onToggle: () -> Unit) {
+private fun TaskRow(task: StudyTaskEntity, onToggle: () -> Unit) {
+    val timeLabel = remember(task.scheduledAtMillis) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(task.scheduledAtMillis))
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().clickable { onToggle() }) {
+        shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Text(task.time, color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(timeLabel, color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(task.title, color = if (done) Muted else Ink, fontSize = 13.sp,
+                Text(task.title, color = if (task.isCompleted) Muted else Ink, fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold)
-                Text(task.subject, color = Muted, fontSize = 10.sp)
+                Text(task.subject.ifBlank { "学习任务" }, color = Muted, fontSize = 10.sp)
             }
-            Checkbox(checked = done, onCheckedChange = { onToggle() },
+            Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
         }
     }
