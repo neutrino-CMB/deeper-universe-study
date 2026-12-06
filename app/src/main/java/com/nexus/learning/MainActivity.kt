@@ -2,6 +2,7 @@ package com.nexus.learning
 
 import android.os.Bundle
 import android.app.TimePickerDialog
+import android.app.DatePickerDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -86,19 +87,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onAddTask = { title, subject, hour, minute ->
+                    onAddTask = { title, subject, scheduledAtMillis ->
                         lifecycleScope.launch {
-                            val scheduledAt = Calendar.getInstance().apply {
-                                set(Calendar.HOUR_OF_DAY, hour)
-                                set(Calendar.MINUTE, minute)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
                             taskDao.insert(
                                 StudyTaskEntity(
                                     title = title,
                                     subject = subject,
-                                    scheduledAtMillis = scheduledAt
+                                    scheduledAtMillis = scheduledAtMillis
                                 )
                             )
                         }
@@ -187,7 +182,7 @@ private fun NexusApp(
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String, Int, Int) -> Unit,
+    onAddTask: (String, String, Long) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAddMistake: (String, String, String, String) -> Unit,
@@ -203,7 +198,11 @@ private fun NexusApp(
                     onAddTask = onAddTask,
                     onNavigate = { page = it }
                 )
-                Page.PLAN -> SimplePage("WEEKLY PLAN", "把一周的目标，拆成今天可以完成的动作。", "任务已经开始保存在本地数据库。完整周计划编辑器正在开发。")
+                Page.PLAN -> PlanScreen(
+                    tasks = tasks,
+                    onToggle = onToggleTask,
+                    onGoHome = { page = Page.HOME }
+                )
                 Page.WORDS -> VocabularyScreen(
                     words = words,
                     onAddWord = onAddWord,
@@ -240,7 +239,7 @@ private fun NexusApp(
 private fun HomeScreen(
     tasks: List<StudyTaskEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String, Int, Int) -> Unit,
+    onAddTask: (String, String, Long) -> Unit,
     onNavigate: (Page) -> Unit
 ) {
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -250,7 +249,12 @@ private fun HomeScreen(
     val initialTime = remember { Calendar.getInstance() }
     var newHour by rememberSaveable { mutableStateOf(initialTime.get(Calendar.HOUR_OF_DAY)) }
     var newMinute by rememberSaveable { mutableStateOf(initialTime.get(Calendar.MINUTE)) }
-    val completedCount = tasks.count { it.isCompleted }
+    var newYear by rememberSaveable { mutableStateOf(initialTime.get(Calendar.YEAR)) }
+    var newMonth by rememberSaveable { mutableStateOf(initialTime.get(Calendar.MONTH)) }
+    var newDay by rememberSaveable { mutableStateOf(initialTime.get(Calendar.DAY_OF_MONTH)) }
+    val todayKey = dayKey(System.currentTimeMillis())
+    val todaysTasks = tasks.filter { dayKey(it.scheduledAtMillis) == todayKey }
+    val completedCount = todaysTasks.count { it.isCompleted }
 
     Column(
         Modifier.fillMaxSize()
@@ -276,15 +280,15 @@ private fun HomeScreen(
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("DAILY PROGRESS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("$completedCount / ${tasks.size}", color = Ice, fontSize = 12.sp)
+                    Text("$completedCount / ${todaysTasks.size}", color = Ice, fontSize = 12.sp)
                 }
                 LinearProgressIndicator(
-                    progress = { if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size },
+                    progress = { if (todaysTasks.isEmpty()) 0f else completedCount.toFloat() / todaysTasks.size },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = Ice, trackColor = Color(0xFF293B50)
                 )
                 Text(
-                    if (tasks.isNotEmpty() && completedCount == tasks.size) "All tasks completed. Remember to take a break."
+                    if (todaysTasks.isNotEmpty() && completedCount == todaysTasks.size) "All tasks completed. Remember to take a break."
                     else "Keep your focus on the next small step.",
                     color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                 )
@@ -313,7 +317,7 @@ private fun HomeScreen(
                     }
                 }
             } else {
-                items(tasks, key = { it.id }) { task ->
+                items(todaysTasks, key = { it.id }) { task ->
                     TaskRow(task, onToggle = { onToggle(task) })
                 }
             }
@@ -369,13 +373,45 @@ private fun HomeScreen(
                             color = Ice
                         )
                     }
+                    TextButton(
+                        onClick = {
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    newYear = year
+                                    newMonth = month
+                                    newDay = day
+                                },
+                                newYear,
+                                newMonth,
+                                newDay
+                            ).show()
+                        }
+                    ) {
+                        val selectedDate = Calendar.getInstance().apply {
+                            set(newYear, newMonth, newDay)
+                        }.time
+                        Text(
+                            "计划日期  " + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(selectedDate),
+                            color = Ice
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = newTitle.isNotBlank(),
                     onClick = {
-                        onAddTask(newTitle.trim(), newSubject.trim(), newHour, newMinute)
+                        val scheduledAtMillis = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, newYear)
+                            set(Calendar.MONTH, newMonth)
+                            set(Calendar.DAY_OF_MONTH, newDay)
+                            set(Calendar.HOUR_OF_DAY, newHour)
+                            set(Calendar.MINUTE, newMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        onAddTask(newTitle.trim(), newSubject.trim(), scheduledAtMillis)
                         newTitle = ""
                         newSubject = ""
                         showAddDialog = false
@@ -728,6 +764,78 @@ private fun MemoryScreen(
                 TextButton(onClick = { showDialog = false }) { Text("取消", color = Muted) }
             }
         )
+    }
+}
+
+
+private fun dayKey(timestampMillis: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(timestampMillis))
+
+@Composable
+private fun PlanScreen(
+    tasks: List<StudyTaskEntity>,
+    onToggle: (StudyTaskEntity) -> Unit,
+    onGoHome: () -> Unit
+) {
+    val grouped = tasks.groupBy { dayKey(it.scheduledAtMillis) }.toSortedMap()
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("WEEKLY PLANNER", color = Muted, fontSize = 9.sp)
+            }
+            Text("＋ Add task", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
+        }
+        Text("Plan with intention.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Your schedule, grouped by day.", color = Muted, fontSize = 11.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.weight(1f)) {
+            if (grouped.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "周计划还空着。添加任务时可以选择具体日期和时间。",
+                            Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
+                        )
+                    }
+                }
+            } else {
+                items(grouped.keys.toList(), key = { it }) { dateKey ->
+                    val dayTasks = grouped[dateKey].orEmpty()
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(dateKey, color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            dayTasks.forEach { task ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(task.scheduledAtMillis)),
+                                        color = Muted, fontSize = 10.sp, modifier = Modifier.width(48.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(task.title, color = if (task.isCompleted) Muted else Ink,
+                                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(task.subject.ifBlank { "学习任务" }, color = Muted, fontSize = 9.sp)
+                                    }
+                                    Checkbox(
+                                        checked = task.isCompleted,
+                                        onCheckedChange = { onToggle(task) },
+                                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
