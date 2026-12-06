@@ -1,73 +1,98 @@
-# NEXUS AI Provider Integration Notes
+# NEXUS AI Provider Integration
 
-This document records verified provider integration facts and the adapter design. It does not contain API keys, account identifiers, or private proxy credentials.
+Verified on 2026-12-06 against the official provider documentation. This file contains public endpoint metadata only. It must never contain API keys, tokens, personal credentials, or a private proxy URL.
 
-## Design rules
+## Initial providers
 
-- Keep provider configuration separate from chat/business logic.
-- Store a provider's display name, API protocol, base URL, model ID, region/workspace requirement, and capability flags independently.
-- Implement a provider adapter even when the wire format is OpenAI-compatible. Compatibility is not a guarantee that every parameter, streaming event, tool call, or modality behaves identically.
-- Never commit API keys or embed a shared project key in the APK. A key entered by an individual user is still extractable from a compromised client; the safer shared-service design is a backend relay with per-user authentication, quotas, and secret storage.
-- Make proxy/relay routing optional and configurable. Do not silently route a user's prompts through an unknown third party. Show the destination/provider and explain that prompt content is sent to that provider.
-- Do not make one provider's failure block local study features.
+NEXUS will initially offer three independent providers:
 
-## GLM / Zhipu
+1. China Telecom TeleAI / 星辰语义大模型
+2. Zhipu GLM
+3. DeepSeek V4.1
 
-The official Zhipu documentation confirms an OpenAI-compatible API and gives this mainland endpoint:
+They may share a common chat-completions transport where compatible, but each gets its own provider adapter and capability metadata. Similar wire formats do not guarantee identical model features or parameters.
 
-- Base URL: `https://open.bigmodel.cn/api/paas/v4/`
-- Authentication: Bearer API key
-- Chat path: `/chat/completions`
-- Example model in the current official guide: `glm-5.4`
+## 1. China Telecom TeleAI / 星辰
 
-Official documentation: https://docs.bigmodel.cn/cn/guide/develop/openai/introduction
+The user's provider identity is confirmed as China Telecom / 天翼 AI platform, not Alibaba Xing.
 
-The official guide shows that a basic OpenAI SDK migration changes the API key and base URL. It also warns that some scenarios differ from OpenAI. Thinking fields, tool calls, image input, streaming chunks, and model-specific capabilities therefore need adapter-level handling and tests.
+Official Chat Completions endpoint:
+- URL: `https://api-maas.teleai.com.cn/v1/chat/completions`
+- Authentication: `Authorization: Bearer <API_KEY>` OR `x-api-key: <API_KEY>`; use exactly one.
+- Content-Type: `application/json`
+- Model IDs documented by TeleAI: `Xing4.0-29B-A4B`, `TeleChat3-438B-A24B`, `Xing4.1-Preview`. The exact model must be enabled for the user's key; model IDs are case-sensitive.
+- Optional `session-id` is for multi-turn sessions; do not send it for stateless one-shot requests.
+- The documented API supports streaming and `stream_options.include_usage`.
 
-**Connectivity note:** API compatibility does not prove that a given device/network/region can reach the host. NEXUS should first attempt the configured official endpoint and report DNS, TLS, timeout, HTTP status, and provider error separately. A user-configured relay may be offered as an alternative route when their network cannot reach the endpoint. Do not hardcode the user's previous Cloudflare Worker URL or credentials.
+Official documentation:
+https://www.teleai.com.cn/doc/cQo5DXMRNoHECdaPasOv/hjQ3zhABy0YZFlT3o42b
 
-## Xing / 星辰: provider identity must be confirmed
+NEXUS should let the user select or enter the model ID instead of assuming that every model is available under every key. The platform token must be treated as secret.
 
-The label “星辰大模型” is used by more than one service. Do not assume these endpoints or keys are interchangeable.
+## 2. Zhipu GLM
 
-### Alibaba Cloud Model Studio Xing
+Official OpenAI-compatible API base URL:
+- Base URL: `https://open.bigmodel.cn/api/paas/v4`
+- Chat Completions path: `/chat/completions`
+- Authentication: `Authorization: Bearer <API_KEY>`
+- Model ID: user-configurable, because availability depends on the key/account and current GLM model catalog.
 
-Official documentation describes `Xing/Xing4.1-Preview` as a model served through Alibaba Cloud Model Studio. The documented service is available in the Beijing region and requires the corresponding Model Studio workspace ID and API key.
+Official documentation:
+https://docs.bigmodel.cn/cn/guide/develop/openai/introduction
 
-- Base URL pattern: `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`
-- Chat path: `/chat/completions`
-- Model ID: `Xing/Xing4.1-Preview`
-- Authentication: Bearer API key
-- Text input only for this model; it supports streaming and function calling, but not built-in web search or multimodal input.
-- `enable_thinking` is a provider-specific parameter, not a standard OpenAI field.
+The official docs show an OpenAI-compatible SDK setup using the above base URL. GLM has provider-specific model capabilities and parameters. NEXUS must not assume all OpenAI parameters, multimodal inputs, reasoning fields, or tool-call formats work identically for all GLM models.
 
-Official documentation: https://help.aliyun.com/zh/model-studio/xing
+### Direct access vs relay
 
-### China Telecom TeleAI / 星辰语义大模型
+An official API endpoint being OpenAI-compatible does not guarantee that it is reachable from every network. NEXUS should:
+1. Use the official endpoint by default.
+2. Show clear diagnostics for DNS/TLS/timeout/HTTP errors.
+3. Allow an optional user-configured HTTPS relay when the user's network cannot reach the endpoint.
+4. Never silently route prompts through an unknown third party.
 
-The official TeleAI documentation publishes an OpenAI-compatible Chat Completions endpoint:
+The user's previous Cloudflare relay is not hardcoded. If a relay is added, it should be explicitly configured and its operator/data handling clearly shown.
 
-- Endpoint: `https://api-maas.teleai.com.cn/v1/chat/completions`
-- Authentication: `Authorization: Bearer <API_KEY>` or `x-api-key` (choose one)
-- The exact model ID must be one enabled for the user's API key.
+## 3. DeepSeek V4.1
 
-Official documentation: https://www.teleai.com.cn/doc/cQo5DXMRNoHECdaPasOv/hjQ3zhABy0YZFlT3o42b
+Official OpenAI-compatible API:
+- Base URL: `https://api.deepseek.com`
+- Chat Completions path: `/chat/completions`
+- Authentication: `Authorization: Bearer <API_KEY>`
+- Current V4.1 Flash model ID: `deepseek-flash`
+- Current API-served version documented by DeepSeek: `DeepSeek-V4.1-Flash-1017`
+- DeepSeek also lists `deepseek-v4-pro` as a separate model.
 
-TeleAI also documents a separate Responses API endpoint. That is a different protocol and should not be treated as Chat Completions.
+Official documentation:
+https://api-docs.deepseek.com/
+https://api-docs.deepseek.com/updates/
 
-### Other products named 星辰
+Important version note: the current V4.1 Flash model is called using `deepseek-flash`, not necessarily a literal `deepseek-v4.1` model ID. Legacy `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` names are documented as retired aliases routed to V4.1 Flash. Do not use an assumed model ID; make it configurable.
 
-There are also iFlytek 星辰/星火-related products and China Telecom TokenHub offerings. Their credentials, endpoints, model identifiers, and protocols must be checked against the exact console that issued the user's token.
+DeepSeek documents thinking controls such as `thinking` and `reasoning_effort`. Keep these provider-specific fields inside the DeepSeek adapter instead of adding them indiscriminately to all providers.
 
-## Planned adapter contract
+## Provider adapter contract
 
-Each adapter should expose:
-- `validateConfiguration()`: local validation only; never send the key to logs.
-- `testConnection()`: minimal, user-initiated request with a clear cost warning if the provider may charge.
-- `streamChat()`: normalized text events, usage, finish state, and provider errors.
-- Capability metadata: text, vision, tools, structured output, reasoning fields, and streaming.
-- Safe diagnostics: provider ID, endpoint host, elapsed time, HTTP status, request ID, and sanitized error code. Never log authorization headers or full prompts by default.
+Each provider adapter should expose:
+- Configuration validation without making a network call.
+- A user-triggered connection test.
+- A normalized chat request/response path, including streaming.
+- Capabilities: text, vision, tools, structured output, reasoning controls, and streaming.
+- Sanitized diagnostics: provider ID, endpoint host, elapsed time, HTTP status, request ID, and safe error code.
 
-## Open questions before enabling Xing in the app
+Do not log authorization headers, API keys, or full prompts by default.
 
-The user must identify which platform issued their free token. Ask for the provider/platform name or a screenshot with the key/token fully hidden. Never ask the user to paste the token itself.
+## Credential handling and privacy
+
+- Never commit user API keys or tokens to GitHub.
+- Never place shared project API keys in source code or APK assets.
+- User-provided personal keys should be stored only on-device using Android Keystore-backed encryption, with a clear delete action.
+- Any shared backend relay must use server-side secret storage, per-user authentication, rate limits, quotas, and clear disclosure of where prompts are sent.
+- Before a request leaves the device, show which provider receives the prompt. Local learning records should not be sent unless relevant and explicitly enabled.
+
+## Implementation order
+
+1. Add the provider catalog and settings model without credentials.
+2. Add secure local credential storage.
+3. Implement and test each provider adapter separately.
+4. Add an explicit connection-test screen and sanitized diagnostics.
+5. Add opt-in context sharing from learning records.
