@@ -222,10 +222,7 @@ internal fun AgentChatScreen(
             IconButton(
                 onClick = {
                     val text = draft.trim()
-                    if (text.isNotEmpty() && !sending && selectedProvider != null) {
-                        draft = ""
-                        scope.launch { onSend(text) }
-                    }
+                    submitMessage()
                 },
                 enabled = draft.isNotBlank() && !sending && selectedProvider != null,
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(if (draft.isNotBlank() && !sending && selectedProvider != null) ChatIce else ChatPanelAlt)
