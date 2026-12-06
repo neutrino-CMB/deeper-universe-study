@@ -36,12 +36,15 @@ import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.ProviderCatalog
+import com.nexus.learning.ai.ProviderConnectionTester
 import com.nexus.learning.ai.ProviderPreset
 import com.nexus.learning.ai.ProviderSettingsStore
 import com.nexus.learning.domain.vocabulary.ReviewGrade
 import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -208,6 +211,17 @@ class MainActivity : ComponentActivity() {
                     onDeleteProviderKey = { providerId ->
                         credentialVault.delete(providerId)
                         savedProviderIds = savedProviderIds - providerId
+                    },
+                    onTestProvider = { providerId, modelId, endpoint ->
+                        val preset = ProviderCatalog.find(providerId)
+                        val apiKey = runCatching { credentialVault.read(providerId) }.getOrNull()
+                        when {
+                            preset == null -> "未知的模型服务商。"
+                            apiKey.isNullOrBlank() -> "请先保存该服务商的 API Key。"
+                            else -> withContext(Dispatchers.IO) {
+                                ProviderConnectionTester.test(preset, modelId, endpoint, apiKey)
+                            }
+                        }
                     }
                 )
             }
@@ -232,7 +246,8 @@ private fun NexusApp(
     providerEndpoints: Map<String, String>,
     onSaveProviderConfig: (String, String, String) -> Unit,
     onSaveProviderKey: (String, String) -> Unit,
-    onDeleteProviderKey: (String) -> Unit
+    onDeleteProviderKey: (String) -> Unit,
+    onTestProvider: suspend (String, String, String) -> String
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var showProviderSettings by rememberSaveable { mutableStateOf(false) }
@@ -246,7 +261,8 @@ private fun NexusApp(
                     onBack = { showProviderSettings = false },
                     onSaveConfig = onSaveProviderConfig,
                     onSaveKey = onSaveProviderKey,
-                    onDeleteKey = onDeleteProviderKey
+                    onDeleteKey = onDeleteProviderKey,
+                    onTestConnection = onTestProvider
                 )
             } else when (page) {
                 Page.HOME -> HomeScreen(
@@ -952,11 +968,16 @@ private fun ProviderConfigCard(
     initialEndpoint: String,
     onSaveConfig: (String, String, String) -> Unit,
     onSaveKey: (String, String) -> Unit,
-    onDeleteKey: (String) -> Unit
+    onDeleteKey: (String) -> Unit,
+    onTestConnection: suspend (String, String, String) -> String
 ) {
     var modelId by rememberSaveable(preset.id) { mutableStateOf(initialModelId) }
     var endpoint by rememberSaveable(preset.id) { mutableStateOf(initialEndpoint) }
     var apiKey by remember { mutableStateOf("") }
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by rememberSaveable(preset.id) { mutableStateOf("") }
+    var showTestConfirm by rememberSaveable(preset.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showError by rememberSaveable(preset.id) { mutableStateOf("") }
     var savedMessage by rememberSaveable(preset.id) { mutableStateOf("") }
     var showDeleteConfirm by rememberSaveable(preset.id) { mutableStateOf(false) }
@@ -1053,10 +1074,52 @@ private fun ProviderConfigCard(
             if (savedMessage.isNotBlank()) {
                 Text(savedMessage, color = Mint, fontSize = 10.sp)
             }
+            Button(
+                onClick = { showTestConfirm = true },
+                enabled = keySaved && modelId.isNotBlank() && !isTesting,
+                colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Ice)
+            ) {
+                Text(if (isTesting) "Testing…" else "Test connection")
+            }
+            if (testResult.isNotBlank()) {
+                Text(
+                    testResult,
+                    color = if (testResult.contains("成功")) Mint else Color(0xFFFFC27A),
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
             if (showError.isNotBlank()) {
                 Text(showError, color = Color(0xFFFF9A9A), fontSize = 10.sp)
             }
         }
+    }
+
+    if (showTestConfirm) {
+        AlertDialog(
+            onDismissRequest = { showTestConfirm = false },
+            containerColor = Panel,
+            title = { Text("Test ${preset.displayName} connection?", color = Ink) },
+            text = {
+                Text(
+                    "NEXUS 会向该服务商发送一条固定的短测试消息，不会发送你的学习计划、单词或错题。测试可能消耗少量 API 额度。继续吗？",
+                    color = Muted
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTestConfirm = false
+                    scope.launch {
+                        isTesting = true
+                        testResult = onTestConnection(preset.id, modelId.trim(), endpoint.trim())
+                        isTesting = false
+                    }
+                }) { Text("Send test", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTestConfirm = false }) { Text("Cancel", color = Muted) }
+            }
+        )
     }
 
     if (showDeleteConfirm) {
