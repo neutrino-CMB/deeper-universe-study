@@ -1509,6 +1509,10 @@ private fun PlanScreen(
             clockNow
         )
     }
+    val dueWords = remember(words, clockNow) { words.count { it.dueAtMillis <= clockNow } }
+    val dueMistakes = remember(mistakes, clockNow) {
+        mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= clockNow }
+    }
 
     Column(
         Modifier.fillMaxSize()
