@@ -13,7 +13,10 @@ class GoalReviewReminderScheduler(context: Context) {
 
     fun schedule(goalId: Long, subject: String, module: String, dueAtMillis: Long) {
         val delay = dueAtMillis - System.currentTimeMillis()
-        if (delay <= 0L) return
+        if (delay <= 0L) {
+            cancel(goalId)
+            return
+        }
         val request = OneTimeWorkRequestBuilder<GoalReviewReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(
