@@ -2,10 +2,10 @@ package com.nexus.learning
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,10 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -30,7 +33,9 @@ private val GoalMint = Color(0xFF7DDDB0)
 @Composable
 internal fun SixWeekGoalsScreen(
     goals: List<SixWeekGoalEntity>,
-    onAddGoal: (String, String, String, String, String, String) -> Unit,
+    progressLogs: List<GoalProgressLogEntity>,
+    onAddGoal: (String, String, String, String, String, String, String, Int, Int) -> Unit,
+    onAddProgress: (Long, Int, String) -> Unit,
     onUpdateGoal: (SixWeekGoalEntity) -> Unit
 ) {
     var showEditor by rememberSaveable { mutableStateOf(false) }
@@ -40,7 +45,19 @@ internal fun SixWeekGoalsScreen(
     var baseline by rememberSaveable { mutableStateOf("") }
     var weakPoints by rememberSaveable { mutableStateOf("") }
     var priority by rememberSaveable { mutableStateOf("HIGH") }
+    var progressUnit by rememberSaveable { mutableStateOf("个") }
+    var totalTarget by rememberSaveable { mutableStateOf("") }
+    var weeklyTarget by rememberSaveable { mutableStateOf("") }
     val now = System.currentTimeMillis()
+    val weekStart = remember(now) {
+        Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            val offset = (get(Calendar.DAY_OF_WEEK) + 5) % 7
+            add(Calendar.DAY_OF_YEAR, -offset)
+        }.timeInMillis
+    }
     val due = goals.count { it.nextReviewAtMillis <= now }
     val dateFormat = remember { SimpleDateFormat("M月d日", Locale.SIMPLIFIED_CHINESE) }
 
@@ -51,7 +68,7 @@ internal fun SixWeekGoalsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("SIX-WEEK MISSION", color = GoalMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Text("MISSION / 42 DAYS", color = GoalMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 Text("六周目标", color = GoalInk, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = { showEditor = true }) { Text("＋ 新目标", color = GoalIce) }
@@ -65,7 +82,7 @@ internal fun SixWeekGoalsScreen(
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("先把六周目标放进来", color = GoalInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("按科目拆成具体板块，记下当前水平和薄弱点。", color = GoalMuted, fontSize = 11.sp)
+                    Text("按科目拆成具体板块，设置可量化的完成目标。", color = GoalMuted, fontSize = 11.sp)
                     Button(onClick = { showEditor = true }, colors = ButtonDefaults.buttonColors(containerColor = GoalIce, contentColor = GoalSpace)) {
                         Text("录入第一个板块")
                     }
@@ -74,10 +91,17 @@ internal fun SixWeekGoalsScreen(
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(goals, key = { it.id }) { goal ->
+                    val goalLogs = progressLogs.filter { it.goalId == goal.id }
+                    val weekDone = goalLogs.filter { it.completedAtMillis >= weekStart }.sumOf { it.amount }
+                    val totalDone = goalLogs.filter { it.completedAtMillis >= goal.startAtMillis && it.completedAtMillis <= goal.endAtMillis }.sumOf { it.amount }
+                    val weeklyTargetValue = goal.weeklyTargetCount
+                    val totalTargetValue = goal.totalTargetCount
+                    val weeklyProgress = if (weeklyTargetValue > 0) (weekDone.toFloat() / weeklyTargetValue).coerceIn(0f, 1f) else 0f
+                    val totalProgress = if (totalTargetValue > 0) (totalDone.toFloat() / totalTargetValue).coerceIn(0f, 1f) else 0f
                     val isDue = goal.nextReviewAtMillis <= now
                     Card(colors = CardDefaults.cardColors(containerColor = GoalPanel),
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("${goal.subject}  /  ${goal.module}", color = GoalInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -85,21 +109,40 @@ internal fun SixWeekGoalsScreen(
                                     color = if (goal.priority == "HIGH") GoalIce else GoalMuted, fontSize = 10.sp)
                             }
                             Text("六周目标：${goal.target}", color = GoalInk, fontSize = 12.sp)
+                            if (totalTargetValue > 0) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("六周进度", color = GoalMuted, fontSize = 10.sp)
+                                    Text("$totalDone / $totalTargetValue ${goal.progressUnit}", color = GoalInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                LinearProgressIndicator(progress = { totalProgress }, modifier = Modifier.fillMaxWidth().height(5.dp), color = GoalIce, trackColor = Color(0xFF26394E))
+                            }
+                            if (weeklyTargetValue > 0) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("本周进度", color = GoalMuted, fontSize = 10.sp)
+                                    Text("$weekDone / $weeklyTargetValue ${goal.progressUnit}", color = GoalInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                LinearProgressIndicator(progress = { weeklyProgress }, modifier = Modifier.fillMaxWidth().height(5.dp), color = GoalMint, trackColor = Color(0xFF26394E))
+                            }
                             if (goal.baseline.isNotBlank()) Text("当前水平：${goal.baseline}", color = GoalMuted, fontSize = 11.sp)
                             if (goal.weakPoints.isNotBlank()) Text("薄弱点：${goal.weakPoints}", color = GoalMuted, fontSize = 11.sp, lineHeight = 17.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (isDue) "需要复测" else "下次复测：${dateFormat.format(Date(goal.nextReviewAtMillis))}",
                                     color = if (isDue) Color(0xFFFFC27A) else GoalMuted, fontSize = 10.sp)
-                                TextButton(onClick = {
-                                    val reviewedAt = System.currentTimeMillis()
-                                    onUpdateGoal(goal.copy(
-                                        lastReviewedAtMillis = reviewedAt,
-                                        nextReviewAtMillis = reviewedAt + 3L * 24L * 60L * 60L * 1000L,
-                                        reviewNote = if (goal.reviewNote.isBlank()) "已完成一次复测" else goal.reviewNote + "；已完成一次复测",
-                                        updatedAtMillis = reviewedAt
-                                    ))
-                                }) { Text("完成复测 · 3天后再查", color = GoalIce, fontSize = 10.sp) }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { onAddProgress(goal.id, 1, "完成一次目标打卡") }) {
+                                        Text("+1 ${goal.progressUnit}", color = GoalIce, fontSize = 11.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        val reviewedAt = System.currentTimeMillis()
+                                        onUpdateGoal(goal.copy(
+                                            lastReviewedAtMillis = reviewedAt,
+                                            nextReviewAtMillis = reviewedAt + 3L * 24L * 60L * 60L * 1000L,
+                                            reviewNote = if (goal.reviewNote.isBlank()) "已完成一次复测" else goal.reviewNote + "；已完成一次复测",
+                                            updatedAtMillis = reviewedAt
+                                        ))
+                                    }) { Text("完成复测", color = GoalMint, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
@@ -114,13 +157,20 @@ internal fun SixWeekGoalsScreen(
             containerColor = GoalPanel,
             title = { Text("新增六周目标板块", color = GoalInk) },
             text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(top = 4.dp),
+                Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(subject, { subject = it }, label = { Text("科目") }, singleLine = true)
                     OutlinedTextField(module, { module = it }, label = { Text("板块 / 题型") }, singleLine = true)
-                    OutlinedTextField(target, { target = it }, label = { Text("六周目标") }, minLines = 2)
+                    OutlinedTextField(target, { target = it }, label = { Text("六周目标描述") }, minLines = 2)
                     OutlinedTextField(baseline, { baseline = it }, label = { Text("当前水平 / 基线") }, minLines = 1)
                     OutlinedTextField(weakPoints, { weakPoints = it }, label = { Text("已知薄弱点") }, minLines = 2)
+                    OutlinedTextField(progressUnit, { progressUnit = it }, label = { Text("进度单位，如篇 / 个 / 套") }, singleLine = true)
+                    OutlinedTextField(totalTarget, { totalTarget = it.filter(Char::isDigit) },
+                        label = { Text("六周数量目标（可留空）") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(weeklyTarget, { weeklyTarget = it.filter(Char::isDigit) },
+                        label = { Text("每周数量目标（可留空）") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     Text("优先级", color = GoalMuted, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("HIGH" to "高", "MEDIUM" to "中", "LOW" to "低").forEach { (value, label) ->
@@ -131,9 +181,11 @@ internal fun SixWeekGoalsScreen(
             },
             confirmButton = {
                 TextButton(enabled = subject.isNotBlank() && module.isNotBlank() && target.isNotBlank(), onClick = {
-                    onAddGoal(subject.trim(), module.trim(), target.trim(), baseline.trim(), weakPoints.trim(), priority)
+                    onAddGoal(subject.trim(), module.trim(), target.trim(), baseline.trim(), weakPoints.trim(), priority,
+                        progressUnit.trim().ifBlank { "次" }, totalTarget.toIntOrNull() ?: 0, weeklyTarget.toIntOrNull() ?: 0)
                     showEditor = false
                     module = ""; target = ""; baseline = ""; weakPoints = ""; priority = "HIGH"
+                    progressUnit = "个"; totalTarget = ""; weeklyTarget = ""
                 }) { Text("保存目标", color = GoalIce) }
             },
             dismissButton = { TextButton(onClick = { showEditor = false }) { Text("取消", color = GoalMuted) } }
