@@ -259,3 +259,122 @@ The Home / English dashboard should show:
 - a short result summary after completion
 
 The daily check should work offline for locally stored material. AI may generate optional cloze prompts or explain mistakes, but the core test must not depend on a network request.
+
+
+## 10. Confirmed Daily Targets for the 180-Day Exam Countdown
+
+The student's requested default daily retrieval targets are:
+- 30 vocabulary items
+- 20 chunks / multi-word expressions
+- 5 reading-focused sentences
+- 3 productive writing sentences
+
+This is 58 item checks per day, not 58 newly added items. The daily queue should combine due reviews, recent learning, and cumulative sampling. New-item intake must remain separate from the number of daily checks, and the student can adjust the targets on unusually busy days.
+
+At these targets, 180 days represents up to 5,400 vocabulary checks, 3,600 chunk checks, 900 reading-sentence checks, and 540 writing-sentence checks. These are practice exposures, not unique-item quotas or guaranteed score outcomes.
+
+The dashboard must distinguish:
+- new items introduced
+- due items reviewed
+- cumulative items sampled
+- items answered correctly
+- items returned to the weak queue
+
+## 11. Two Distinct Sentence Tracks
+
+The daily sentence target is eight total sentences, split by purpose:
+- 5 reading sentences: comprehension, contextual meaning, syntax, reference, clause relationships, and phrase recognition. Most should be tested through meaning, structure recognition, or selective cloze; verbatim translation is not always required.
+- 3 writing sentences: productive recall, controlled transformation, imitation, and adaptation to a prompt. These should be tested by producing English, rebuilding a sentence from cues, or adapting a useful structure to a new topic.
+
+Do not turn all reading sentences into memorized model compositions. Do not assume a sentence is useful for writing merely because it is difficult or sophisticated.
+
+## 12. Corpus-Aware Phrase and Chunk Intelligence
+
+A core AI capability is to identify useful recurring expressions for BOTH reading comprehension and writing, not merely collect "advanced composition phrases".
+
+### Phrase taxonomy
+
+Every candidate should be classified where applicable:
+- lexical collocation (e.g. adjective-noun, verb-noun, adverb-adjective)
+- phrasal verb / verb-preposition pattern
+- fixed or semi-fixed expression
+- lexical bundle / recurring word sequence
+- discourse organizer / connective
+- stance or evaluation expression
+- reference expression
+- grammatical frame / sentence builder
+- idiom or non-compositional expression
+
+### Skill orientation
+
+Each item must receive independent skill tags:
+- reading recognition
+- listening recognition
+- productive writing
+- general / cross-skill
+
+A phrase may be high-value for reading even if it is not a phrase the student should force into an essay. For example, expressions with figurative or context-dependent meanings, dense noun phrases, reference patterns, and common verb-preposition combinations can be important for comprehension without being writing templates.
+
+Writing-oriented expressions should be natural, accurate, flexible, and appropriate to the task. Distinguish practical-writing functions from continuation-writing narrative functions.
+
+### Evidence and frequency method
+
+The AI must not infer statistical frequency from a single worksheet or from its own language-model intuition.
+
+Use a tiered evidence model:
+1. **Personal corpus frequency:** count occurrences across the student's imported reading passages, mock papers, school exercises, listening transcripts, and confirmed notes. Show number of documents containing the expression, total occurrences, and source types.
+2. **Exam-domain evidence:** where a reliable, legally usable corpus of Gaokao / provincial mock / school assessment texts is available, calculate frequency and document dispersion within that corpus. Clearly label region, exam years, section, and corpus size.
+3. **General reference evidence:** optionally compare against named, documented general English written or spoken corpora. Keep spoken and written registers separate.
+4. **Single-source evidence:** if only one passage is available, label it "useful in this passage" or "new encounter", never "high-frequency".
+
+For quantitative comparison:
+- report raw occurrences and normalized frequency (for example, occurrences per million words) only when corpus size is known
+- report document dispersion / range, not frequency alone
+- normalize case, whitespace, punctuation, and inflectional variants carefully while preserving meaningful differences
+- distinguish exact n-gram recurrence from grammatical patterns with variable slots
+- use collocation association measures (such as MI or logDice) only with a defined corpus and adequate counts; do not treat association strength as the same thing as overall frequency
+- preserve the original concordance lines and source links / IDs so the student can inspect context
+- never combine listening, reading, and writing frequencies into one unlabeled score
+
+### Ranking dimensions
+
+Rank candidate expressions using separate, explainable dimensions:
+- frequency and dispersion in the relevant corpus
+- relevance to Gaokao reading / listening / writing domains
+- comprehension importance (whether it blocks or changes interpretation)
+- semantic opacity or non-obvious usage
+- usefulness across different contexts
+- personal recurrence and prior recall errors
+- productive usefulness, only when natural and task-appropriate
+
+Show why an item was selected. Avoid a single opaque "AI high-frequency score". Keep frequency, exam relevance, and personal priority separately visible.
+
+### Example AI output
+
+For each extracted expression, return:
+- expression and variants
+- contextual meaning
+- grammatical / collocational pattern
+- original sentence and surrounding context
+- phrase type
+- reading / listening / writing tags
+- personal-corpus count and document dispersion, if measurable
+- external corpus name, register, count, and normalized frequency, if available
+- exam-domain evidence, if available
+- confidence and uncertainty
+- reason for prioritization
+- suggested retrieval mode
+
+AI suggestions remain drafts until the student reviews and confirms them.
+
+## 13. Learning Goal: Qualitative Change, Not Just More Entries
+
+The intended progression over the countdown is:
+1. recognize more words and phrases in context
+2. retrieve common meanings and patterns faster
+3. distinguish literal, figurative, and context-specific meanings
+4. notice phrase boundaries and sentence structure while reading and listening
+5. select natural chunks for practical writing and continuation writing
+6. adapt learned expressions to new contexts instead of copying fixed templates
+
+Progress indicators should therefore include contextual recognition, recall speed where measurable, spelling, collocation accuracy, sentence comprehension, and successful transfer to a new writing prompt. Raw collection size alone is not a success metric.
