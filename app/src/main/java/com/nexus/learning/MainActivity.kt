@@ -1434,6 +1434,12 @@ private fun PlanScreen(
             delay(1_000)
         }
     }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            clockNow = System.currentTimeMillis()
+        }
+    }
     fun sessionElapsed(session: StudySessionEntity): Long =
         session.accumulatedMillis + if (session.isPaused) 0L else
             (clockNow - (session.startedAtMillis ?: clockNow)).coerceAtLeast(0L)
