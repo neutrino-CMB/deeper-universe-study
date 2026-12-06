@@ -127,6 +127,39 @@ data class ChatMessageEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "recitation_passages")
+data class RecitationPassageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val sourceLabel: String = "",
+    val originalText: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "recitation_segments",
+    foreignKeys = [ForeignKey(
+        entity = RecitationPassageEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["passageId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [
+        Index(value = ["passageId"]),
+        Index(value = ["passageId", "position"], unique = true)
+    ]
+)
+data class RecitationSegmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val passageId: Long,
+    val position: Int,
+    val content: String,
+    val state: String = "NEW",
+    val attempts: Int = 0,
+    val lastPracticedAtMillis: Long? = null
+)
+
 @Entity(tableName = "mistakes")
 data class MistakeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -188,6 +221,36 @@ interface ChatMessageDao {
 
     @Query("DELETE FROM chat_messages")
     suspend fun clear()
+}
+
+@Dao
+interface RecitationPassageDao {
+    @Query("SELECT * FROM recitation_passages ORDER BY updatedAtMillis DESC")
+    fun observeAll(): Flow<List<RecitationPassageEntity>>
+
+    @Insert
+    suspend fun insert(passage: RecitationPassageEntity): Long
+
+    @Update
+    suspend fun update(passage: RecitationPassageEntity)
+
+    @Delete
+    suspend fun delete(passage: RecitationPassageEntity)
+}
+
+@Dao
+interface RecitationSegmentDao {
+    @Query("SELECT * FROM recitation_segments ORDER BY passageId ASC, position ASC")
+    fun observeAll(): Flow<List<RecitationSegmentEntity>>
+
+    @Query("SELECT * FROM recitation_segments WHERE passageId = :passageId ORDER BY position ASC")
+    fun observeForPassage(passageId: Long): Flow<List<RecitationSegmentEntity>>
+
+    @Insert
+    suspend fun insertAll(segments: List<RecitationSegmentEntity>)
+
+    @Update
+    suspend fun update(segment: RecitationSegmentEntity)
 }
 
 @Dao
@@ -331,9 +394,11 @@ interface VocabularyReviewLogDao {
         DailyReviewEntity::class,
         WeeklyReviewEntity::class,
         LanguageItemEntity::class,
-        ChatMessageEntity::class
+        ChatMessageEntity::class,
+        RecitationPassageEntity::class,
+        RecitationSegmentEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -347,6 +412,8 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun weeklyReviewDao(): WeeklyReviewDao
     abstract fun languageItemDao(): LanguageItemDao
     abstract fun chatMessageDao(): ChatMessageDao
+    abstract fun recitationPassageDao(): RecitationPassageDao
+    abstract fun recitationSegmentDao(): RecitationSegmentDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -455,6 +522,35 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS recitation_passages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL,
+                        originalText TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS recitation_segments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        passageId INTEGER NOT NULL,
+                        position INTEGER NOT NULL,
+                        content TEXT NOT NULL,
+                        state TEXT NOT NULL,
+                        attempts INTEGER NOT NULL,
+                        lastPracticedAtMillis INTEGER,
+                        FOREIGN KEY(passageId) REFERENCES recitation_passages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_recitation_segments_passageId ON recitation_segments(passageId)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_recitation_segments_passageId_position ON recitation_segments(passageId, position)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -464,7 +560,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }
