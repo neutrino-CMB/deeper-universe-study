@@ -9,6 +9,7 @@ import android.app.DatePickerDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -39,9 +40,12 @@ import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.StudySessionEntity
 import com.nexus.learning.data.local.DailyReviewEntity
 import com.nexus.learning.data.local.WeeklyReviewEntity
+import com.nexus.learning.data.local.ChatMessageEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
+import com.nexus.learning.ai.AgentProfileStore
+import com.nexus.learning.ai.AgentChatClient
 import com.nexus.learning.ai.ProviderCatalog
 import com.nexus.learning.ai.ProviderConnectionTester
 import com.nexus.learning.ai.ProviderPreset
@@ -71,7 +75,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("首页", "⌂"), PLAN("计划", "▦"), WORDS("英语", "文"),
-    MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
+    AGENT("对话", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
 }
 
 class MainActivity : ComponentActivity() {
@@ -88,6 +92,8 @@ class MainActivity : ComponentActivity() {
         val memoryDao = database.learningMemoryDao()
         val credentialVault = LocalCredentialVault(applicationContext)
         val providerSettingsStore = ProviderSettingsStore(applicationContext)
+        val agentProfileStore = AgentProfileStore(applicationContext)
+        val chatDao = database.chatMessageDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         val notificationPermissionLauncher = registerForActivityResult(
@@ -100,6 +106,37 @@ class MainActivity : ComponentActivity() {
             val studySessions by sessionDao.observeAll().collectAsState(initial = emptyList())
             val dailyReviews by dailyReviewDao.observeAll().collectAsState(initial = emptyList())
             val weeklyReviews by weeklyReviewDao.observeAll().collectAsState(initial = emptyList())
+            val chatMessages by chatDao.observeAll().collectAsState(initial = emptyList())
+            var userName by remember { mutableStateOf(agentProfileStore.userName) }
+            var agentName by remember { mutableStateOf(agentProfileStore.agentName) }
+            var userAvatarPath by remember { mutableStateOf(agentProfileStore.userAvatarPath) }
+            var agentAvatarPath by remember { mutableStateOf(agentProfileStore.agentAvatarPath) }
+            var userAvatarEmoji by remember { mutableStateOf(agentProfileStore.userAvatarEmoji) }
+            var agentAvatarEmoji by remember { mutableStateOf(agentProfileStore.agentAvatarEmoji) }
+            var selectedProviderId by remember { mutableStateOf(agentProfileStore.selectedProviderId) }
+            var pendingAvatarTarget by remember { mutableStateOf("user") }
+            val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val target = pendingAvatarTarget
+                        val avatarFile = java.io.File(filesDir, "nexus_${target}_avatar.img")
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            avatarFile.outputStream().use { output -> input.copyTo(output) }
+                        } ?: error("无法读取所选图片。")
+                        if (android.graphics.BitmapFactory.decodeFile(avatarFile.absolutePath) == null) {
+                            avatarFile.delete()
+                            error("图片格式无法识别，请换一张图片。")
+                        }
+                        if (target == "user") {
+                            agentProfileStore.userAvatarPath = avatarFile.absolutePath
+                            userAvatarPath = avatarFile.absolutePath
+                        } else {
+                            agentProfileStore.agentAvatarPath = avatarFile.absolutePath
+                            agentAvatarPath = avatarFile.absolutePath
+                        }
+                    }
+                }
+            }
             var savedProviderIds by remember {
                 mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
             }
@@ -124,6 +161,14 @@ class MainActivity : ComponentActivity() {
                     studySessions = studySessions,
                     dailyReviews = dailyReviews,
                     weeklyReviews = weeklyReviews,
+                    chatMessages = chatMessages,
+                    userName = userName,
+                    agentName = agentName,
+                    userAvatarPath = userAvatarPath,
+                    agentAvatarPath = agentAvatarPath,
+                    userAvatarEmoji = userAvatarEmoji,
+                    agentAvatarEmoji = agentAvatarEmoji,
+                    selectedProviderId = selectedProviderId,
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
@@ -204,6 +249,50 @@ class MainActivity : ComponentActivity() {
                             ))
                         }
                     },
+                    onSendAgentMessage = { prompt, providerId ->
+                        val preset = ProviderCatalog.find(providerId)
+                        val apiKey = runCatching { credentialVault.read(providerId) }.getOrNull()
+                        if (preset == null || apiKey.isNullOrBlank()) {
+                            chatDao.insert(ChatMessageEntity(role = "assistant", content = "请先在 AI 设置中检查该服务商的 Key。", providerId = providerId))
+                        } else {
+                            val userMessage = ChatMessageEntity(role = "user", content = prompt, providerId = providerId)
+                            chatDao.insert(userMessage)
+                            val history = chatMessages + userMessage
+                            val response = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    AgentChatClient.reply(
+                                        preset = preset,
+                                        modelId = providerModelIds[providerId] ?: preset.defaultModelId.orEmpty(),
+                                        endpointOverride = providerEndpoints[providerId].orEmpty(),
+                                        apiKey = apiKey,
+                                        history = history
+                                    )
+                                }
+                            }
+                            chatDao.insert(ChatMessageEntity(
+                                role = "assistant",
+                                content = response.getOrElse { "这次没有发送成功：${it.message ?: "未知网络错误"}" },
+                                providerId = providerId
+                            ))
+                        }
+                    },
+                    onClearAgentChat = { lifecycleScope.launch { chatDao.clear() } },
+                    onSaveAgentProfile = { newUserName, newAgentName, newUserEmoji, newAgentEmoji ->
+                        agentProfileStore.userName = newUserName
+                        agentProfileStore.agentName = newAgentName
+                        agentProfileStore.userAvatarEmoji = newUserEmoji
+                        agentProfileStore.agentAvatarEmoji = newAgentEmoji
+                        userName = agentProfileStore.userName
+                        agentName = agentProfileStore.agentName
+                        userAvatarEmoji = newUserEmoji
+                        agentAvatarEmoji = newAgentEmoji
+                    },
+                    onSelectChatProvider = { providerId ->
+                        agentProfileStore.selectedProviderId = providerId
+                        selectedProviderId = providerId
+                    },
+                    onPickUserAvatar = { pendingAvatarTarget = "user"; avatarPicker.launch("image/*") },
+                    onPickAgentAvatar = { pendingAvatarTarget = "agent"; avatarPicker.launch("image/*") },
                     onSaveWeeklyReview = { weekStartKey, wins, blockers, nextWeekFocus ->
                         lifecycleScope.launch {
                             weeklyReviewDao.upsert(WeeklyReviewEntity(
@@ -355,6 +444,14 @@ private fun NexusApp(
     studySessions: List<StudySessionEntity>,
     dailyReviews: List<DailyReviewEntity>,
     weeklyReviews: List<WeeklyReviewEntity>,
+    chatMessages: List<ChatMessageEntity>,
+    userName: String,
+    agentName: String,
+    userAvatarPath: String,
+    agentAvatarPath: String,
+    userAvatarEmoji: String,
+    agentAvatarEmoji: String,
+    selectedProviderId: String,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
@@ -367,6 +464,12 @@ private fun NexusApp(
     onFinishSession: (StudySessionEntity) -> Unit,
     onSaveDailyReview: (String, String, String, String) -> Unit,
     onSaveWeeklyReview: (String, String, String, String) -> Unit,
+    onSendAgentMessage: suspend (String, String) -> Unit,
+    onClearAgentChat: () -> Unit,
+    onSaveAgentProfile: (String, String, String, String) -> Unit,
+    onSelectChatProvider: (String) -> Unit,
+    onPickUserAvatar: () -> Unit,
+    onPickAgentAvatar: () -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -420,6 +523,25 @@ private fun NexusApp(
                     onSaveDailyReview = onSaveDailyReview,
                     onSaveWeeklyReview = onSaveWeeklyReview,
                     onGoHome = { page = Page.HOME }
+                )
+                Page.AGENT -> AgentChatScreen(
+                    messages = chatMessages,
+                    userName = userName,
+                    agentName = agentName,
+                    userAvatarPath = userAvatarPath,
+                    agentAvatarPath = agentAvatarPath,
+                    userAvatarEmoji = userAvatarEmoji,
+                    agentAvatarEmoji = agentAvatarEmoji,
+                    providers = ProviderCatalog.presets.filter { it.id in savedProviderIds },
+                    selectedProviderId = selectedProviderId,
+                    isSending = false,
+                    onSelectProvider = onSelectChatProvider,
+                    onSend = onSendAgentMessage,
+                    onOpenProviderSettings = { showProviderSettings = true },
+                    onSaveProfile = onSaveAgentProfile,
+                    onPickUserAvatar = onPickUserAvatar,
+                    onPickAgentAvatar = onPickAgentAvatar,
+                    onClearChat = onClearAgentChat
                 )
                 Page.WORDS -> VocabularyScreen(
                     words = words,
