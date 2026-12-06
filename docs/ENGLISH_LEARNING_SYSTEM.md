@@ -197,3 +197,65 @@ AI suggestions are never silently saved. The student confirms, edits, or rejects
 - AI suggestions are drafts, not authority.
 - Separate recognition, meaning recall, spelling, and productive use.
 - Show progress without turning every activity into a streak or pressure metric.
+
+
+## 9. Daily Recitation and Retrieval Check
+
+Daily verification is a core workflow, not an optional extra. The student currently studies from paper notes and wants a quick way to verify recall without repeatedly handwriting Chinese translations.
+
+The daily session contains three fixed sections:
+- Vocabulary
+- Chunks
+- Sentences
+
+The exact daily counts should be configurable. Initial suggested defaults for a first prototype are 20 words, 8 chunks, and 3 sentences; these are starting settings, not mandatory targets. The student can change counts or shorten a session on a busy day.
+
+### Vocabulary test modes
+- English prompt -> recall Chinese meaning (tap to reveal or select/type a concise meaning).
+- Chinese meaning -> type the English word.
+- Spelling check for words that need productive recall.
+- Context / familiar-word-new-meaning check when the entry contains multiple senses.
+
+Do not require the student to type or copy the Chinese translation when it is already stored. Show the expected meaning after the answer, allow a quick self-rating where exact semantic matching is difficult, and record spelling separately from meaning.
+
+### Chunk test modes
+- Chinese or usage prompt -> recall the English chunk.
+- Cloze deletion: hide the key phrase inside its original sentence.
+- Complete the collocation / preposition pattern.
+- Optional sentence-level typing for chunks marked as productive-writing targets.
+
+Preserve the source sentence so a chunk is tested in context rather than as a disconnected string.
+
+### Sentence test modes
+- Cloze: hide one or more meaningful segments.
+- Keyword cue -> reconstruct the target sentence or its key structure.
+- Chinese cue -> produce the English sentence when the student marks it as a productive target.
+- Meaning / structure recognition for sentences that are important for reading but not intended for verbatim memorization.
+
+Do not require verbatim reproduction for every sentence. The student can classify a sentence as recognition, structure imitation, or full productive recall.
+
+### Result and review behavior
+- Record each attempt by item, mode, correctness, response, timestamp, and optional self-rating.
+- Distinguish meaning recall, spelling accuracy, phrase accuracy, and sentence structure.
+- Incorrect or uncertain items return to a short retry queue after feedback and are scheduled sooner for later review.
+- Confident correct items are spaced out, but remain eligible for cumulative sampling.
+- Each daily session mixes due items with a small sample of recently learned and older items.
+- Show a concise end summary: tested, correct, needs review, spelling issues, and items promoted / returned to the weak list.
+- Avoid punitive streaks, public rankings, or rigid daily quotas. The goal is useful feedback, not pressure.
+
+### Efficiency requirements
+- No handwriting or retyping Chinese definitions already stored in the app.
+- Prefer tap-to-reveal, multiple choice, typed English recall, cloze, and quick self-rating.
+- Accept reasonable meaning variants; do not rely on brittle exact-string matching for Chinese explanations.
+- For English typed answers, normalize case and surrounding whitespace; handle punctuation carefully. Do not silently accept materially incorrect spelling.
+- Keep a manual override so the student can correct an imperfect automatic judgment.
+
+### Daily dashboard
+The Home / English dashboard should show:
+- today's vocabulary, chunk, and sentence checks
+- estimated session size / progress
+- due review versus new material
+- a clear "start today's check" action
+- a short result summary after completion
+
+The daily check should work offline for locally stored material. AI may generate optional cloze prompts or explain mistakes, but the core test must not depend on a network request.
