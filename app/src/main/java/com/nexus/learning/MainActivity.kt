@@ -510,6 +510,9 @@ private fun NexusApp(
             } else when (page) {
                 Page.HOME -> HomeScreen(
                     tasks = tasks,
+                    studySessions = studySessions,
+                    words = words,
+                    mistakes = mistakes,
                     onToggle = onToggleTask,
                     onAddTask = onAddTask,
                     onNavigate = { page = it },
@@ -586,6 +589,9 @@ private fun NexusApp(
 @Composable
 private fun HomeScreen(
     tasks: List<StudyTaskEntity>,
+    studySessions: List<StudySessionEntity>,
+    words: List<VocabularyEntity>,
+    mistakes: List<MistakeEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onNavigate: (Page) -> Unit,
@@ -602,9 +608,25 @@ private fun HomeScreen(
     var newYear by rememberSaveable { mutableStateOf(initialTime.get(Calendar.YEAR)) }
     var newMonth by rememberSaveable { mutableStateOf(initialTime.get(Calendar.MONTH)) }
     var newDay by rememberSaveable { mutableStateOf(initialTime.get(Calendar.DAY_OF_MONTH)) }
-    val todayKey = dayKey(System.currentTimeMillis())
+    val nowMillis = System.currentTimeMillis()
+    val todayKey = dayKey(nowMillis)
     val todaysTasks = tasks.filter { dayKey(it.scheduledAtMillis) == todayKey }
-    val completedCount = todaysTasks.count { it.isCompleted }
+    val completedCount = todaysTasks.count { it.isCompleted || it.status == "COMPLETED" }
+    val dueWords = words.count { it.dueAtMillis <= nowMillis }
+    val dueMistakes = mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= nowMillis }
+    val todayStudyMinutes = studySessions.filter { dayKey(it.createdAtMillis) == todayKey }
+        .sumOf { it.accumulatedMillis } / 60_000L
+    val studyDays = studySessions.map { dayKey(it.createdAtMillis) }.toSet()
+    val streak = run {
+        val calendar = Calendar.getInstance()
+        if (todayKey !in studyDays) calendar.add(Calendar.DAY_OF_YEAR, -1)
+        var count = 0
+        while (dayKey(calendar.timeInMillis) in studyDays) {
+            count++
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        count
+    }
 
     Column(
         Modifier.fillMaxSize()
@@ -644,10 +666,30 @@ private fun HomeScreen(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("待复习", "—", Modifier.weight(1f))
-            MetricCard("错题", "—", Modifier.weight(1f))
-            MetricCard("连续学习", "—", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricCard("到期复习", (dueWords + dueMistakes).toString(), Modifier.weight(1f))
+            MetricCard("错题总数", mistakes.size.toString(), Modifier.weight(1f))
+            MetricCard("学习连续", "${streak}天", Modifier.weight(1f))
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel2),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("今日实际学习", color = Muted, fontSize = 9.sp)
+                    Text("${todayStudyMinutes} 分钟", color = Ice, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("今日待处理", color = Muted, fontSize = 9.sp)
+                    Text("${dueWords} 词 · ${dueMistakes} 道错题", color = Ink, fontSize = 11.sp)
+                }
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
