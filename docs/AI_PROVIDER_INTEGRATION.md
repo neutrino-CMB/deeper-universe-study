@@ -35,7 +35,7 @@ Official OpenAI-compatible API base URL:
 - Base URL: `https://open.bigmodel.cn/api/paas/v4`
 - Chat Completions path: `/chat/completions`
 - Authentication: `Authorization: Bearer <API_KEY>`
-- Model ID: user-configurable, because availability depends on the key/account and current GLM model catalog.
+- Current official examples include `glm-5.4`; the same guide also documents `glm-5.2` reasoning and `glm-5.3-flash` image input. NEXUS uses `glm-5.4` as a starting preset, but the selected model must be available to the user's key/account.
 
 Official documentation:
 https://docs.bigmodel.cn/cn/guide/develop/openai/introduction
