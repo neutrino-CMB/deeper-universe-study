@@ -395,16 +395,23 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onAddMistake = { subject, title, question, analysis ->
+                    onAddMistake = { subject, title, question, analysis, tags ->
                         lifecycleScope.launch {
                             mistakeDao.insert(
                                 MistakeEntity(
                                     subject = subject,
                                     title = title,
                                     questionText = question,
-                                    analysis = analysis
+                                    analysis = analysis,
+                                    knowledgeTags = tags,
+                                    nextReviewAtMillis = System.currentTimeMillis()
                                 )
                             )
+                        }
+                    },
+                    onUpdateMistake = { mistake ->
+                        lifecycleScope.launch {
+                            mistakeDao.update(mistake.copy(updatedAtMillis = System.currentTimeMillis()))
                         }
                     },
                     onAddMemory = { category, title, content ->
@@ -491,7 +498,8 @@ private fun NexusApp(
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
-    onAddMistake: (String, String, String, String) -> Unit,
+    onAddMistake: (String, String, String, String, String) -> Unit,
+    onUpdateMistake: (MistakeEntity) -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     savedProviderIds: Set<String>,
     providerModelIds: Map<String, String>,
@@ -572,7 +580,8 @@ private fun NexusApp(
                 )
                 Page.MISTAKES -> MistakeScreen(
                     mistakes = mistakes,
-                    onAddMistake = onAddMistake
+                    onAddMistake = onAddMistake,
+                    onUpdateMistake = onUpdateMistake
                 )
                 Page.MEMORY -> MemoryScreen(
                     entries = memoryEntries,
@@ -1066,13 +1075,17 @@ private fun VocabularyScreen(
 @Composable
 private fun MistakeScreen(
     mistakes: List<MistakeEntity>,
-    onAddMistake: (String, String, String, String) -> Unit
+    onAddMistake: (String, String, String, String, String) -> Unit,
+    onUpdateMistake: (MistakeEntity) -> Unit
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
     var subject by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf("") }
     var question by rememberSaveable { mutableStateOf("") }
     var analysis by rememberSaveable { mutableStateOf("") }
+    var tags by rememberSaveable { mutableStateOf("") }
+    val now = System.currentTimeMillis()
+    val dueCount = mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= now }
 
     Column(
         Modifier.fillMaxSize()
@@ -1090,7 +1103,7 @@ private fun MistakeScreen(
                 modifier = Modifier.clickable { showDialog = true })
         }
         Text("把错误变成进步线索。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("已保存 ${mistakes.size} 条错题", color = Muted, fontSize = 11.sp)
+        Text("已保存 ${mistakes.size} 条 · 今日待重做 ${dueCount} 条", color = Muted, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (mistakes.isEmpty()) {
                 item {
@@ -1113,10 +1126,32 @@ private fun MistakeScreen(
                             if (mistake.questionText.isNotBlank()) {
                                 Text(mistake.questionText, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
                             }
+                            if (mistake.knowledgeTags.isNotBlank()) {
+                                Text("知识点 / 题型：${mistake.knowledgeTags}", color = Ice, fontSize = 10.sp)
+                            }
                             if (mistake.analysis.isNotBlank()) {
                                 Divider(color = Color(0xFF2A3B50))
-                                Text("复盘", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("错因与正确思路", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(mistake.analysis, color = Ink, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                            val dueAt = mistake.nextReviewAtMillis
+                            Text(
+                                if (dueAt == null || dueAt <= now) "待重新做题" else "下次回炉 · ${SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dueAt))}",
+                                color = if (dueAt == null || dueAt <= now) Ice else Muted,
+                                fontSize = 9.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                TextButton(onClick = {
+                                    onUpdateMistake(mistake.copy(nextReviewAtMillis = System.currentTimeMillis() + 86_400_000L))
+                                }) { Text("仍不熟 · 明天再做", color = Muted, fontSize = 9.sp) }
+                                TextButton(onClick = {
+                                    val intervals = listOf(3, 7, 14, 30)
+                                    val interval = intervals[mistake.reviewCount.coerceIn(0, intervals.lastIndex)]
+                                    onUpdateMistake(mistake.copy(
+                                        reviewCount = mistake.reviewCount + 1,
+                                        nextReviewAtMillis = System.currentTimeMillis() + interval * 86_400_000L
+                                    ))
+                                }) { Text("已掌握 · 延后复习", color = Mint, fontSize = 9.sp) }
                             }
                         }
                     }
@@ -1142,20 +1177,22 @@ private fun MistakeScreen(
                         minLines = 2, maxLines = 4
                     )
                     OutlinedTextField(
-                        analysis, { analysis = it }, label = { Text("原因与正确思路") },
+                        analysis, { analysis = it }, label = { Text("错因与正确思路") },
                         minLines = 2, maxLines = 4
                     )
+                    OutlinedTextField(tags, { tags = it }, label = { Text("知识点 / 题型标签") }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = title.isNotBlank(),
                     onClick = {
-                        onAddMistake(subject.trim(), title.trim(), question.trim(), analysis.trim())
+                        onAddMistake(subject.trim(), title.trim(), question.trim(), analysis.trim(), tags.trim())
                         subject = ""
                         title = ""
                         question = ""
                         analysis = ""
+                        tags = ""
                         showDialog = false
                     }
                 ) { Text("保存", color = Ice) }
