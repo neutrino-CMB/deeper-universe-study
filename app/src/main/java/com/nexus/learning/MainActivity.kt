@@ -36,6 +36,7 @@ import com.nexus.learning.data.local.NexusDatabase
 import com.nexus.learning.data.local.MistakeEntity
 import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
+import com.nexus.learning.data.local.StudySessionEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
@@ -50,6 +51,7 @@ import com.nexus.learning.reminders.TaskReminderScheduler
 import com.nexus.learning.reminders.TaskReminderWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -75,6 +77,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val database = NexusDatabase.getInstance(applicationContext)
         val taskDao = database.studyTaskDao()
+        val sessionDao = database.studySessionDao()
         val vocabularyDao = database.vocabularyDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
+            val activeSession by sessionDao.observeActive().collectAsState(initial = null)
             var savedProviderIds by remember {
                 mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
             }
@@ -109,6 +113,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
+                    activeSession = activeSession,
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
@@ -145,6 +150,34 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             taskDao.delete(task)
                             reminderScheduler.cancel(task.id)
+                        }
+                    },
+                    onStartSession = { task ->
+                        lifecycleScope.launch {
+                            if (sessionDao.getActive() == null && !task.isCompleted) {
+                                sessionDao.insert(StudySessionEntity(taskId = task.id, startedAtMillis = System.currentTimeMillis()))
+                            }
+                        }
+                    },
+                    onPauseSession = { session ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            val elapsed = session.startedAtMillis?.let { (now - it).coerceAtLeast(0L) } ?: 0L
+                            sessionDao.update(session.copy(startedAtMillis = null, accumulatedMillis = session.accumulatedMillis + elapsed, isPaused = true))
+                        }
+                    },
+                    onResumeSession = { session ->
+                        lifecycleScope.launch {
+                            if (sessionDao.getActive()?.id == session.id) {
+                                sessionDao.update(session.copy(startedAtMillis = System.currentTimeMillis(), isPaused = false))
+                            }
+                        }
+                    },
+                    onFinishSession = { session ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            val elapsed = session.startedAtMillis?.let { (now - it).coerceAtLeast(0L) } ?: 0L
+                            sessionDao.update(session.copy(startedAtMillis = null, accumulatedMillis = session.accumulatedMillis + elapsed, isPaused = false, endedAtMillis = now))
                         }
                     },
                     onAddTask = { title, subject, scheduledAtMillis, durationMinutes ->
@@ -273,12 +306,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NexusApp(
     tasks: List<StudyTaskEntity>,
+    activeSession: StudySessionEntity?,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
     onUpdateTask: (StudyTaskEntity) -> Unit,
     onDeleteTask: (StudyTaskEntity) -> Unit,
+    onStartSession: (StudyTaskEntity) -> Unit,
+    onPauseSession: (StudySessionEntity) -> Unit,
+    onResumeSession: (StudySessionEntity) -> Unit,
+    onFinishSession: (StudySessionEntity) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -317,9 +355,14 @@ private fun NexusApp(
                 )
                 Page.PLAN -> PlanScreen(
                     tasks = tasks,
+                    activeSession = activeSession,
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
+                    onStartSession = onStartSession,
+                    onPauseSession = onPauseSession,
+                    onResumeSession = onResumeSession,
+                    onFinishSession = onFinishSession,
                     onGoHome = { page = Page.HOME }
                 )
                 Page.WORDS -> VocabularyScreen(
@@ -903,15 +946,34 @@ private fun dayKey(timestampMillis: Long): String =
 @Composable
 private fun PlanScreen(
     tasks: List<StudyTaskEntity>,
+    activeSession: StudySessionEntity?,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
+    onStartSession: (StudyTaskEntity) -> Unit,
+    onPauseSession: (StudySessionEntity) -> Unit,
+    onResumeSession: (StudySessionEntity) -> Unit,
+    onFinishSession: (StudySessionEntity) -> Unit,
     onGoHome: () -> Unit
 ) {
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
     val context = LocalContext.current
+    var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(activeSession?.id, activeSession?.isPaused) {
+        while (activeSession != null && !activeSession.isPaused) {
+            clockNow = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    fun sessionElapsed(session: StudySessionEntity): Long =
+        session.accumulatedMillis + if (session.isPaused) 0L else
+            (clockNow - (session.startedAtMillis ?: clockNow)).coerceAtLeast(0L)
+    fun formatElapsed(millis: Long): String {
+        val totalSeconds = millis / 1_000L
+        return "%02d:%02d:%02d".format(totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60)
+    }
     val weekStart = remember(weekOffset) {
         Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -997,6 +1059,22 @@ private fun PlanScreen(
                 }
             }
         }
+        activeSession?.let { session ->
+            val sessionTask = tasks.firstOrNull { it.id == session.taskId }
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF16334A)),
+                shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(if (session.isPaused) "学习已暂停" else "正在学习", color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(sessionTask?.title ?: "学习任务", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(formatElapsed(sessionElapsed(session)), color = Mint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (session.isPaused) TextButton(onClick = { onResumeSession(session) }) { Text("继续", color = Ice) }
+                        else TextButton(onClick = { onPauseSession(session) }) { Text("暂停", color = Ice) }
+                        TextButton(onClick = { onFinishSession(session) }) { Text("结束并记录", color = Mint) }
+                    }
+                }
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
             items((0..6).toList(), key = { it }) { dayOffset ->
                 val day = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
@@ -1044,6 +1122,12 @@ private fun PlanScreen(
                                         },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                     ) { Text("顺延一天", color = Muted, fontSize = 9.sp) }
+                                    if (!task.isCompleted && activeSession == null) {
+                                        TextButton(onClick = { onStartSession(task) },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                            Text("开始", color = Mint, fontSize = 9.sp)
+                                        }
+                                    }
                                     Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle(task) },
                                         colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
                                 }
