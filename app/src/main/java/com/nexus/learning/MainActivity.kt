@@ -60,6 +60,7 @@ import com.nexus.learning.ai.ProviderPreset
 import com.nexus.learning.ai.ProviderSettingsStore
 import com.nexus.learning.domain.review.GoalReviewPlanner
 import com.nexus.learning.domain.review.GoalReviewCandidate
+import com.nexus.learning.domain.review.RecitationReviewPlanner
 import com.nexus.learning.domain.vocabulary.ReviewGrade
 import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
@@ -448,7 +449,15 @@ class MainActivity : ComponentActivity() {
                     },
                     onPracticeRecitation = { segment, state ->
                         lifecycleScope.launch {
-                            recitationSegmentDao.update(segment.copy(state = state, attempts = segment.attempts + 1, lastPracticedAtMillis = System.currentTimeMillis()))
+                            val reviewedAt = System.currentTimeMillis()
+                            val attempts = segment.attempts + 1
+                            val intervalDays = RecitationReviewPlanner.intervalDays(state, attempts)
+                            recitationSegmentDao.update(segment.copy(
+                                state = state,
+                                attempts = attempts,
+                                lastPracticedAtMillis = reviewedAt,
+                                nextReviewAtMillis = reviewedAt + intervalDays * 86_400_000L
+                            ))
                         }
                     },
                     onAddLanguageItem = { kind, expression, meaning, context ->
