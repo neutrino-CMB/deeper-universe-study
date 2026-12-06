@@ -388,6 +388,7 @@ private fun NexusApp(
                     onPauseSession = onPauseSession,
                     onResumeSession = onResumeSession,
                     onFinishSession = onFinishSession,
+                    onSaveDailyReview = onSaveDailyReview,
                     onGoHome = { page = Page.HOME }
                 )
                 Page.WORDS -> VocabularyScreen(
