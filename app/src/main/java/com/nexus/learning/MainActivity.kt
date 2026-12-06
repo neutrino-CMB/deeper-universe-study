@@ -66,8 +66,8 @@ private val Muted = Color(0xFF91A7BE)
 private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
-    HOME("Home", "⌂"), PLAN("Plan", "▦"), WORDS("Words", "文"),
-    MISTAKES("Mistakes", "✎"), MEMORY("Memory", "◇")
+    HOME("首页", "⌂"), PLAN("计划", "▦"), WORDS("英语", "文"),
+    MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
 }
 
 class MainActivity : ComponentActivity() {
@@ -133,13 +133,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    onAddTask = { title, subject, scheduledAtMillis ->
+                    onAddTask = { title, subject, scheduledAtMillis, durationMinutes ->
                         lifecycleScope.launch {
                             val taskId = taskDao.insert(
                                 StudyTaskEntity(
                                     title = title,
                                     subject = subject,
-                                    scheduledAtMillis = scheduledAtMillis
+                                    scheduledAtMillis = scheduledAtMillis,
+                                    durationMinutes = durationMinutes
                                 )
                             )
                             reminderScheduler.schedule(taskId, title, subject, scheduledAtMillis)
@@ -262,7 +263,7 @@ private fun NexusApp(
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String, Long) -> Unit,
+    onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAddMistake: (String, String, String, String) -> Unit,
@@ -339,13 +340,14 @@ private fun NexusApp(
 private fun HomeScreen(
     tasks: List<StudyTaskEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String, Long) -> Unit,
+    onAddTask: (String, String, Long, Int) -> Unit,
     onNavigate: (Page) -> Unit,
     onOpenProviders: () -> Unit
 ) {
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var newTitle by rememberSaveable { mutableStateOf("") }
     var newSubject by rememberSaveable { mutableStateOf("") }
+    var newDuration by rememberSaveable { mutableStateOf("60") }
     val context = LocalContext.current
     val initialTime = remember { Calendar.getInstance() }
     var newHour by rememberSaveable { mutableStateOf(initialTime.get(Calendar.HOUR_OF_DAY)) }
@@ -367,20 +369,20 @@ private fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("YOUR PERSONAL LEARNING SYSTEM", color = Muted, fontSize = 9.sp)
+                Text("个人学习与备考系统", color = Muted, fontSize = 9.sp)
             }
             Text("AI ⚙", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onOpenProviders))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("TODAY · STUDY OVERVIEW", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("Make today count.", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("A clear plan. One step at a time.", color = Muted, fontSize = 13.sp)
+            Text("今日学习总览", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("把今天安排好。", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("目标清晰，一步一步完成。", color = Muted, fontSize = 13.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("DAILY PROGRESS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("今日完成进度", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text("$completedCount / ${todaysTasks.size}", color = Ice, fontSize = 12.sp)
                 }
                 LinearProgressIndicator(
@@ -389,21 +391,21 @@ private fun HomeScreen(
                     color = Ice, trackColor = Color(0xFF293B50)
                 )
                 Text(
-                    if (todaysTasks.isNotEmpty() && completedCount == todaysTasks.size) "All tasks completed. Remember to take a break."
-                    else "Keep your focus on the next small step.",
+                    if (todaysTasks.isNotEmpty() && completedCount == todaysTasks.size) "今日任务已全部完成，记得休息。"
+                    else "先专注完成眼前的一小步。",
                     color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("WORDS DUE", "—", Modifier.weight(1f))
-            MetricCard("MISTAKES", "—", Modifier.weight(1f))
-            MetricCard("STREAK", "—", Modifier.weight(1f))
+            MetricCard("待复习", "—", Modifier.weight(1f))
+            MetricCard("错题", "—", Modifier.weight(1f))
+            MetricCard("连续学习", "—", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Text("TODAY'S TIMELINE", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("＋ Add task", color = Ice, fontSize = 11.sp,
+            Text("今日时间安排", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("＋ 添加任务", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showAddDialog = true })
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
@@ -429,8 +431,8 @@ private fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("◷", color = Ice, fontSize = 22.sp)
                 Column(Modifier.weight(1f)) {
-                    Text("STUDY REMINDERS", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Notification scheduling is in the next implementation stage.", color = Muted, fontSize = 10.sp)
+                    Text("学习提醒", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("任务提醒已接入系统通知。", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -454,6 +456,13 @@ private fun HomeScreen(
                         onValueChange = { newSubject = it },
                         label = { Text("科目 / 分类（可选）") },
                         singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newDuration,
+                        onValueChange = { newDuration = it.filter(Char::isDigit).take(3) },
+                        label = { Text("预计用时（分钟）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     TextButton(
                         onClick = {
@@ -512,9 +521,10 @@ private fun HomeScreen(
                             set(Calendar.SECOND, 0)
                             set(Calendar.MILLISECOND, 0)
                         }.timeInMillis
-                        onAddTask(newTitle.trim(), newSubject.trim(), scheduledAtMillis)
+                        onAddTask(newTitle.trim(), newSubject.trim(), scheduledAtMillis, newDuration.toIntOrNull()?.coerceAtLeast(5) ?: 60)
                         newTitle = ""
                         newSubject = ""
+                        newDuration = "60"
                         showAddDialog = false
                     }
                 ) { Text("保存", color = Ice) }
@@ -571,12 +581,12 @@ private fun VocabularyScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("VOCABULARY SYSTEM", color = Muted, fontSize = 9.sp)
+                Text("单词与记忆系统", color = Muted, fontSize = 9.sp)
             }
-            Text("＋ Add word", color = Ice, fontSize = 11.sp,
+            Text("＋ 添加单词", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showAddDialog = true })
         }
-        Text("Build lasting recall.", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("让记忆真正留下来。", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),
@@ -644,7 +654,7 @@ private fun VocabularyScreen(
                     OutlinedTextField(
                         value = newTerm,
                         onValueChange = { newTerm = it },
-                        label = { Text("English word") },
+                        label = { Text("英文单词") },
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -695,12 +705,12 @@ private fun MistakeScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("MISTAKE NOTEBOOK", color = Muted, fontSize = 9.sp)
+                Text("错题本", color = Muted, fontSize = 9.sp)
             }
-            Text("＋ Add mistake", color = Ice, fontSize = 11.sp,
+            Text("＋ 添加错题", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showDialog = true })
         }
-        Text("Turn errors into insight.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("把错误变成进步线索。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("${mistakes.size} records saved locally", color = Muted, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (mistakes.isEmpty()) {
@@ -798,12 +808,12 @@ private fun MemoryScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("LEARNING MEMORY", color = Muted, fontSize = 9.sp)
+                Text("学习知识库", color = Muted, fontSize = 9.sp)
             }
-            Text("＋ Add memory", color = Ice, fontSize = 11.sp,
+            Text("＋ 添加记录", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showDialog = true })
         }
-        Text("Keep what matters.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("保存真正重要的知识。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("${entries.size} notes saved locally", color = Muted, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (entries.isEmpty()) {
@@ -878,58 +888,101 @@ private fun PlanScreen(
     onToggle: (StudyTaskEntity) -> Unit,
     onGoHome: () -> Unit
 ) {
-    val grouped = tasks.groupBy { dayKey(it.scheduledAtMillis) }.toSortedMap()
+    var weekOffset by rememberSaveable { mutableIntStateOf(0) }
+    val weekStart = remember(weekOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            add(Calendar.WEEK_OF_YEAR, weekOffset)
+        }
+    }
+    val weekEnd = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 7) }
+    val startMillis = weekStart.timeInMillis
+    val endMillis = weekEnd.timeInMillis
+    val weekTasks = tasks.filter { it.scheduledAtMillis >= startMillis && it.scheduledAtMillis < endMillis }
+        .sortedBy { it.scheduledAtMillis }
+    val completed = weekTasks.count { it.isCompleted }
+    val totalMinutes = weekTasks.sumOf { it.durationMinutes }
+    val dateFormat = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
+    val weekLabel = "${dateFormat.format(Date(startMillis))} - ${dateFormat.format(Date(endMillis - 1))}"
+
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("WEEKLY PLANNER", color = Muted, fontSize = 9.sp)
+                Text("每周学习计划", color = Muted, fontSize = 10.sp)
             }
-            Text("＋ Add task", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
+            Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
         }
-        Text("Plan with intention.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Your schedule, grouped by day.", color = Muted, fontSize = 11.sp)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.weight(1f)) {
-            if (grouped.isEmpty()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "周计划还空着。添加任务时可以选择具体日期和时间。",
-                            Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
-                        )
-                    }
+        Text("把一周安排清楚。", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { weekOffset-- }) { Text("‹ 上一周", color = Ice) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (weekOffset == 0) "本周计划" else if (weekOffset < 0) "过去的计划" else "未来计划",
+                    color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(weekLabel, color = Muted, fontSize = 10.sp)
+            }
+            TextButton(onClick = { weekOffset++ }) { Text("下一周 ›", color = Ice) }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("本周执行情况", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("$completed / ${weekTasks.size} 项完成", color = Ice, fontSize = 11.sp)
                 }
-            } else {
-                items(grouped.keys.toList(), key = { it }) { dateKey ->
-                    val dayTasks = grouped[dateKey].orEmpty()
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(13.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(dateKey, color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(
+                    progress = { if (weekTasks.isEmpty()) 0f else completed.toFloat() / weekTasks.size },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                    color = Mint, trackColor = Color(0xFF293B50)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("计划任务：${weekTasks.size} 项", color = Muted, fontSize = 10.sp)
+                    Text("预计学习：${totalMinutes / 60}小时${totalMinutes % 60}分钟", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
+            items((0..6).toList(), key = { it }) { dayOffset ->
+                val day = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
+                val dayStart = day.timeInMillis
+                val nextDay = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+                val dayTasks = weekTasks.filter { it.scheduledAtMillis >= dayStart && it.scheduledAtMillis < nextDay }
+                val dayLabel = SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(day.time)
+                Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(dayLabel, color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("${dayTasks.count { it.isCompleted }}/${dayTasks.size} 完成", color = Muted, fontSize = 10.sp)
+                        }
+                        if (dayTasks.isEmpty()) {
+                            Text("暂无安排", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
+                        } else {
                             dayTasks.forEach { task ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(task.scheduledAtMillis)),
-                                        color = Muted, fontSize = 10.sp, modifier = Modifier.width(48.dp)
-                                    )
-                                    Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(task.scheduledAtMillis)),
+                                        color = Ice, fontSize = 10.sp, modifier = Modifier.width(42.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(task.title, color = if (task.isCompleted) Muted else Ink,
                                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(task.subject.ifBlank { "学习任务" }, color = Muted, fontSize = 9.sp)
+                                        Text(listOf(task.subject.ifBlank { "自主学习" },
+                                            if (task.durationMinutes > 0) "${task.durationMinutes} 分钟" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                                            color = Muted, fontSize = 9.sp)
                                     }
-                                    Checkbox(
-                                        checked = task.isCompleted,
-                                        onCheckedChange = { onToggle(task) },
-                                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
-                                    )
+                                    Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle(task) },
+                                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
                                 }
                             }
                         }
@@ -959,14 +1012,14 @@ private fun ProviderSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back", color = Ice) }
+            TextButton(onClick = onBack) { Text("‹ 返回", color = Ice) }
             Spacer(Modifier.width(8.dp))
             Column {
-                Text("AI PROVIDERS", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("Your models. Your keys. Your choice.", color = Muted, fontSize = 9.sp)
+                Text("AI 模型配置", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("管理模型、密钥与接口地址", color = Muted, fontSize = 9.sp)
             }
         }
-        Text("Model connections", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("模型连接设置", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text(
             "这里只保存本机配置，不会自动发送请求。连接测试和聊天请求会在后续步骤加入。",
             color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -1023,22 +1076,22 @@ private fun ProviderConfigCard(
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(preset.displayName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (keySaved) "KEY SAVED" else "NOT CONFIGURED",
+                    if (keySaved) "密钥已保存" else "未配置",
                     color = if (keySaved) Mint else Muted,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(preset.note, color = Muted, fontSize = 10.sp, lineHeight = 16.sp)
-            Text("Model ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("模型 ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = modelId,
                 onValueChange = { modelId = it; savedMessage = ""; showError = "" },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Enter model ID") }
+                placeholder = { Text("输入模型 ID") }
             )
-            Text("Custom HTTPS endpoint (optional)", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("自定义 HTTPS 接口地址（可选）", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = endpoint,
                 onValueChange = { endpoint = it; savedMessage = ""; showError = "" },
@@ -1063,10 +1116,10 @@ private fun ProviderConfigCard(
                 enabled = modelId.isNotBlank() && !modelId.any(Char::isWhitespace),
                 colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Ice)
             ) {
-                Text("Save model settings")
+                Text("保存模型设置")
             }
             Divider(color = Color(0xFF293B50))
-            Text("Personal API key", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("个人 API Key", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it; savedMessage = ""; showError = "" },
@@ -1092,10 +1145,10 @@ private fun ProviderConfigCard(
                     },
                     enabled = apiKey.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Space)
-                ) { Text("Save key") }
+                ) { Text("保存密钥") }
                 if (keySaved) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
-                        Text("Delete key", color = Muted)
+                        Text("删除密钥", color = Muted)
                     }
                 }
             }
@@ -1107,7 +1160,7 @@ private fun ProviderConfigCard(
                 enabled = keySaved && modelId.isNotBlank() && !isTesting,
                 colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Ice)
             ) {
-                Text(if (isTesting) "Testing…" else "Test connection")
+                Text(if (isTesting) "Testing…" else "测试连接")
             }
             if (testResult.isNotBlank()) {
                 Text(
