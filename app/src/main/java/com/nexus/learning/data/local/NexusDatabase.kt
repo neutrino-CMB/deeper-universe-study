@@ -2,6 +2,7 @@ package com.nexus.learning.data.local
 
 import android.content.Context
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
@@ -26,7 +27,7 @@ data class StudyTaskEntity(
     val scheduledAtMillis: Long,
     val durationMinutes: Int = 0,
     val isCompleted: Boolean = false,
-    val status: String = "PLANNED",
+    @ColumnInfo(defaultValue = "'PLANNED'") val status: String = "PLANNED",
     val completedAtMillis: Long? = null,
     val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
@@ -248,7 +249,7 @@ abstract class NexusDatabase : RoomDatabase() {
                         taskId INTEGER NOT NULL,
                         startedAtMillis INTEGER,
                         accumulatedMillis INTEGER NOT NULL,
-                        isPaused INTEGER NOT NULL DEFAULT 0,
+                        isPaused INTEGER NOT NULL,
                         endedAtMillis INTEGER,
                         createdAtMillis INTEGER NOT NULL,
                         FOREIGN KEY(taskId) REFERENCES study_tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE
