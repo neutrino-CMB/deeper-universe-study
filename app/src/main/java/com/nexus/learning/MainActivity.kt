@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
             val activeSession by sessionDao.observeActive().collectAsState(initial = null)
+            val studySessions by sessionDao.observeAll().collectAsState(initial = emptyList())
             var savedProviderIds by remember {
                 mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
             }
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 NexusApp(
                     tasks = tasks,
                     activeSession = activeSession,
+                    studySessions = studySessions,
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
@@ -307,6 +309,7 @@ class MainActivity : ComponentActivity() {
 private fun NexusApp(
     tasks: List<StudyTaskEntity>,
     activeSession: StudySessionEntity?,
+    studySessions: List<StudySessionEntity>,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
@@ -356,6 +359,7 @@ private fun NexusApp(
                 Page.PLAN -> PlanScreen(
                     tasks = tasks,
                     activeSession = activeSession,
+                    studySessions = studySessions,
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -947,6 +951,7 @@ private fun dayKey(timestampMillis: Long): String =
 private fun PlanScreen(
     tasks: List<StudyTaskEntity>,
     activeSession: StudySessionEntity?,
+    studySessions: List<StudySessionEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -990,6 +995,8 @@ private fun PlanScreen(
         .sortedBy { it.scheduledAtMillis }
     val completed = weekTasks.count { it.isCompleted }
     val totalMinutes = weekTasks.sumOf { it.durationMinutes }
+    val actualMillis = studySessions.filter { session -> session.endedAtMillis?.let { it >= startMillis && it < endMillis } == true }.sumOf { it.accumulatedMillis }
+    val actualMinutes = actualMillis / 60_000L
     val conflictingTaskIds = remember(weekTasks) {
         weekTasks.filter { task ->
             val duration = task.durationMinutes.coerceAtLeast(1) * 60_000L
@@ -1042,7 +1049,11 @@ private fun PlanScreen(
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("计划任务：${weekTasks.size} 项", color = Muted, fontSize = 10.sp)
-                    Text("预计学习：${totalMinutes / 60}小时${totalMinutes % 60}分钟", color = Muted, fontSize = 10.sp)
+                    Text("预计：${totalMinutes / 60}小时${totalMinutes % 60}分", color = Muted, fontSize = 10.sp)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("实际学习：${actualMinutes / 60}小时${actualMinutes % 60}分钟", color = Mint, fontSize = 10.sp)
+                    Text("已记录 ${studySessions.count { it.endedAtMillis != null && it.endedAtMillis >= startMillis && it.endedAtMillis < endMillis }} 段", color = Muted, fontSize = 10.sp)
                 }
             }
         }
