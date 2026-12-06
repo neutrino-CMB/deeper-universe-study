@@ -62,6 +62,8 @@ import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
 import com.nexus.learning.reminders.TaskReminderScheduler
 import com.nexus.learning.reminders.TaskReminderWorker
+import com.nexus.learning.reminders.GoalReviewReminderScheduler
+import com.nexus.learning.reminders.GoalReviewReminderWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -108,7 +110,14 @@ class MainActivity : ComponentActivity() {
         val subtopicActivityDao = database.subtopicActivityDao()
         val goalReviewLogDao = database.goalReviewLogDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
+        val goalReviewReminderScheduler = GoalReviewReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
+        GoalReviewReminderWorker.createNotificationChannel(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            sixWeekGoalDao.getAllOnce().forEach { goal ->
+                goalReviewReminderScheduler.schedule(goal.id, goal.subject, goal.module, goal.nextReviewAtMillis)
+            }
+        }
         val notificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { }
@@ -207,7 +216,7 @@ class MainActivity : ComponentActivity() {
                     onAddSixWeekGoal = { subject, module, target, baseline, weakPoints, priority, unit, totalTarget, weeklyTarget ->
                         lifecycleScope.launch {
                             val now = System.currentTimeMillis()
-                            sixWeekGoalDao.insert(SixWeekGoalEntity(
+                            val goalId = sixWeekGoalDao.insert(SixWeekGoalEntity(
                                 subject = subject, module = module, target = target,
                                 baseline = baseline, weakPoints = weakPoints, priority = priority,
                                 progressUnit = unit, totalTargetCount = totalTarget, weeklyTargetCount = weeklyTarget,
@@ -215,6 +224,9 @@ class MainActivity : ComponentActivity() {
                                 endAtMillis = now + 42L * 24L * 60L * 60L * 1000L,
                                 nextReviewAtMillis = now + 24L * 60L * 60L * 1000L
                             ))
+                            goalReviewReminderScheduler.schedule(
+                                goalId, subject, module, now + 24L * 60L * 60L * 1000L
+                            )
                         }
                     },
                     onRecordGoalReview = { goal, masteryLevel, note ->
@@ -238,6 +250,9 @@ class MainActivity : ComponentActivity() {
                                 reviewNote = if (note.isBlank()) masteryLevel else "$masteryLevel：$note",
                                 updatedAtMillis = reviewedAt
                             ))
+                            goalReviewReminderScheduler.schedule(
+                                goal.id, goal.subject, goal.module, nextDue
+                            )
                         }
                     },
                     onUpdateSixWeekGoal = { goal ->
