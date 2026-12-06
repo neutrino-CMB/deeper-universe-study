@@ -371,7 +371,7 @@ private fun HomeScreen(
                 Text("N E X U S", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("个人学习与备考系统", color = Muted, fontSize = 9.sp)
             }
-            Text("AI ⚙", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onOpenProviders))
+            Text("AI 设置 ⚙", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onOpenProviders))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("今日学习总览", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -592,10 +592,10 @@ private fun VocabularyScreen(
             Row(Modifier.fillMaxWidth().padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("DUE FOR REVIEW", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("今日待复习", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text("$dueCount", color = Ice, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("Words in your library", color = Muted, fontSize = 11.sp)
+                Text("词库总量", color = Muted, fontSize = 11.sp)
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
@@ -711,7 +711,7 @@ private fun MistakeScreen(
                 modifier = Modifier.clickable { showDialog = true })
         }
         Text("把错误变成进步线索。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("${mistakes.size} records saved locally", color = Muted, fontSize = 11.sp)
+        Text("已保存 ${mistakes.size} 条错题", color = Muted, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (mistakes.isEmpty()) {
                 item {
@@ -814,7 +814,7 @@ private fun MemoryScreen(
                 modifier = Modifier.clickable { showDialog = true })
         }
         Text("保存真正重要的知识。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("${entries.size} notes saved locally", color = Muted, fontSize = 11.sp)
+        Text("已保存 ${entries.size} 条学习记录", color = Muted, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (entries.isEmpty()) {
                 item {
@@ -1127,7 +1127,7 @@ private fun ProviderConfigCard(
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                placeholder = { Text(if (keySaved) "A key is already stored securely" else "Paste your personal key here") }
+                placeholder = { Text(if (keySaved) "本机已安全保存密钥" else "粘贴个人 API Key") }
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
@@ -1160,7 +1160,7 @@ private fun ProviderConfigCard(
                 enabled = keySaved && modelId.isNotBlank() && !isTesting,
                 colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Ice)
             ) {
-                Text(if (isTesting) "Testing…" else "测试连接")
+                Text(if (isTesting) "正在测试…" else "测试连接")
             }
             if (testResult.isNotBlank()) {
                 Text(
@@ -1180,7 +1180,7 @@ private fun ProviderConfigCard(
         AlertDialog(
             onDismissRequest = { showTestConfirm = false },
             containerColor = Panel,
-            title = { Text("Test ${preset.displayName} connection?", color = Ink) },
+            title = { Text("确认测试 ${preset.displayName} 连接？", color = Ink) },
             text = {
                 Text(
                     "NEXUS 会向配置的接口发送一条固定短测试消息，不会发送你的学习计划、单词或错题。若使用自定义代理，请求和 API Key 会经过该代理。测试可能消耗少量 API 额度。继续吗？",
@@ -1195,10 +1195,10 @@ private fun ProviderConfigCard(
                         testResult = onTestConnection(preset.id, modelId.trim(), endpoint.trim())
                         isTesting = false
                     }
-                }) { Text("Send test", color = Ice) }
+                }) { Text("开始测试", color = Ice) }
             },
             dismissButton = {
-                TextButton(onClick = { showTestConfirm = false }) { Text("Cancel", color = Muted) }
+                TextButton(onClick = { showTestConfirm = false }) { Text("取消", color = Muted) }
             }
         )
     }
@@ -1207,17 +1207,17 @@ private fun ProviderConfigCard(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = Panel,
-            title = { Text("Delete saved key?", color = Ink) },
+            title = { Text("确认删除已保存的密钥？", color = Ink) },
             text = { Text("这只会删除 NEXUS 本机保存的这条密钥，不会撤销服务商后台的 API Key。", color = Muted) },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteKey(preset.id)
                     showDeleteConfirm = false
                     savedMessage = "本机密钥已删除"
-                }) { Text("Delete", color = Color(0xFFFF9A9A)) }
+                }) { Text("删除", color = Color(0xFFFF9A9A)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel", color = Muted) }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消", color = Muted) }
             }
         )
     }
@@ -1250,6 +1250,6 @@ private fun SimplePage(eyebrow: String, title: String, detail: String) {
             shape = RoundedCornerShape(20.dp)) {
             Text(detail, Modifier.padding(18.dp), color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
         }
-        Text("NEXUS · BUILDING YOUR LEARNING UNIVERSE", color = Muted, fontSize = 9.sp)
+        Text("NEXUS · 构建你的学习宇宙", color = Muted, fontSize = 9.sp)
     }
 }
