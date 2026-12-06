@@ -1,6 +1,7 @@
 package com.nexus.learning
 
 import android.os.Bundle
+import android.app.TimePickerDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -24,6 +26,7 @@ import com.nexus.learning.data.local.NexusDatabase
 import com.nexus.learning.data.local.StudyTaskEntity
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -62,13 +65,19 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onAddTask = { title, subject ->
+                    onAddTask = { title, subject, hour, minute ->
                         lifecycleScope.launch {
+                            val scheduledAt = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, hour)
+                                set(Calendar.MINUTE, minute)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
                             taskDao.insert(
                                 StudyTaskEntity(
                                     title = title,
                                     subject = subject,
-                                    scheduledAtMillis = System.currentTimeMillis()
+                                    scheduledAtMillis = scheduledAt
                                 )
                             )
                         }
@@ -83,7 +92,7 @@ class MainActivity : ComponentActivity() {
 private fun NexusApp(
     tasks: List<StudyTaskEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String) -> Unit
+    onAddTask: (String, String, Int, Int) -> Unit
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     Column(Modifier.fillMaxSize().background(Space)) {
@@ -122,12 +131,16 @@ private fun NexusApp(
 private fun HomeScreen(
     tasks: List<StudyTaskEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String) -> Unit,
+    onAddTask: (String, String, Int, Int) -> Unit,
     onNavigate: (Page) -> Unit
 ) {
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var newTitle by rememberSaveable { mutableStateOf("") }
     var newSubject by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val initialTime = remember { Calendar.getInstance() }
+    var newHour by rememberSaveable { mutableStateOf(initialTime.get(Calendar.HOUR_OF_DAY)) }
+    var newMinute by rememberSaveable { mutableStateOf(initialTime.get(Calendar.MINUTE)) }
     val completedCount = tasks.count { it.isCompleted }
 
     Column(
@@ -228,13 +241,32 @@ private fun HomeScreen(
                         label = { Text("科目 / 分类（可选）") },
                         singleLine = true
                     )
+                    TextButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    newHour = hour
+                                    newMinute = minute
+                                },
+                                newHour,
+                                newMinute,
+                                true
+                            ).show()
+                        }
+                    ) {
+                        Text(
+                            "计划时间  " + String.format(Locale.getDefault(), "%02d:%02d", newHour, newMinute),
+                            color = Ice
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = newTitle.isNotBlank(),
                     onClick = {
-                        onAddTask(newTitle.trim(), newSubject.trim())
+                        onAddTask(newTitle.trim(), newSubject.trim(), newHour, newMinute)
                         newTitle = ""
                         newSubject = ""
                         showAddDialog = false
