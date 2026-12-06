@@ -45,6 +45,8 @@ import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.data.local.GoalProgressLogEntity
+import com.nexus.learning.data.local.GoalSubtopicEntity
+import com.nexus.learning.data.local.SubtopicActivityEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
         val chatDao = database.chatMessageDao()
         val sixWeekGoalDao = database.sixWeekGoalDao()
         val goalProgressLogDao = database.goalProgressLogDao()
+        val goalSubtopicDao = database.goalSubtopicDao()
+        val subtopicActivityDao = database.subtopicActivityDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         val notificationPermissionLauncher = registerForActivityResult(
@@ -162,6 +166,8 @@ class MainActivity : ComponentActivity() {
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
             val sixWeekGoals by sixWeekGoalDao.observeAll().collectAsState(initial = emptyList())
             val goalProgressLogs by goalProgressLogDao.observeAll().collectAsState(initial = emptyList())
+            val goalSubtopics by goalSubtopicDao.observeAll().collectAsState(initial = emptyList())
+            val subtopicActivities by subtopicActivityDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -187,6 +193,11 @@ class MainActivity : ComponentActivity() {
                     memoryEntries = memoryEntries,
                     sixWeekGoals = sixWeekGoals,
                     goalProgressLogs = goalProgressLogs,
+                    goalSubtopics = goalSubtopics,
+                    subtopicActivities = subtopicActivities,
+                    onAddGoalSubtopic = { goalId, title, detail -> lifecycleScope.launch { goalSubtopicDao.insert(GoalSubtopicEntity(goalId = goalId, title = title, detail = detail)) } },
+                    onAddSubtopicActivity = { subtopicId, sourceType, sourceTitle -> lifecycleScope.launch { subtopicActivityDao.insert(SubtopicActivityEntity(subtopicId = subtopicId, sourceType = sourceType, sourceTitle = sourceTitle)) } },
+                    onToggleSubtopicActivity = { activity -> lifecycleScope.launch { val done = !activity.isCompleted; subtopicActivityDao.update(activity.copy(isCompleted = done, completedAtMillis = if (done) System.currentTimeMillis() else null, updatedAtMillis = System.currentTimeMillis())) } },
                     onAddSixWeekGoal = { subject, module, target, baseline, weakPoints, priority, unit, totalTarget, weeklyTarget ->
                         lifecycleScope.launch {
                             val now = System.currentTimeMillis()
@@ -534,6 +545,11 @@ private fun NexusApp(
     onAddMemory: (String, String, String) -> Unit,
     sixWeekGoals: List<SixWeekGoalEntity>,
     goalProgressLogs: List<GoalProgressLogEntity>,
+    goalSubtopics: List<GoalSubtopicEntity>,
+    subtopicActivities: List<SubtopicActivityEntity>,
+    onAddGoalSubtopic: (Long, String, String) -> Unit,
+    onAddSubtopicActivity: (Long, String, String) -> Unit,
+    onToggleSubtopicActivity: (SubtopicActivityEntity) -> Unit,
     onAddSixWeekGoal: (String, String, String, String, String, String, String, Int, Int) -> Unit,
     onAddGoalProgress: (Long, Int, String) -> Unit,
     onUpdateSixWeekGoal: (SixWeekGoalEntity) -> Unit,
@@ -627,6 +643,11 @@ private fun NexusApp(
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
                     progressLogs = goalProgressLogs,
+                    subtopics = goalSubtopics,
+                    activities = subtopicActivities,
+                    onAddSubtopic = onAddGoalSubtopic,
+                    onAddActivity = onAddSubtopicActivity,
+                    onToggleActivity = onToggleSubtopicActivity,
                     onAddGoal = onAddSixWeekGoal,
                     onAddProgress = onAddGoalProgress,
                     onUpdateGoal = onUpdateSixWeekGoal
