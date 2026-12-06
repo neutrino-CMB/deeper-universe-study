@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.nexus.learning.data.local.NexusDatabase
+import com.nexus.learning.data.local.MistakeEntity
+import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
@@ -56,14 +60,20 @@ class MainActivity : ComponentActivity() {
         val taskDao = database.studyTaskDao()
         val vocabularyDao = database.vocabularyDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
+        val mistakeDao = database.mistakeDao()
+        val memoryDao = database.learningMemoryDao()
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
             val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
+            val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
+            val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
                     words = words,
+                    mistakes = mistakes,
+                    memoryEntries = memoryEntries,
                     onToggleTask = { task ->
                         val now = System.currentTimeMillis()
                         lifecycleScope.launch {
@@ -140,6 +150,29 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         }
+                    },
+                    onAddMistake = { subject, title, question, analysis ->
+                        lifecycleScope.launch {
+                            mistakeDao.insert(
+                                MistakeEntity(
+                                    subject = subject,
+                                    title = title,
+                                    questionText = question,
+                                    analysis = analysis
+                                )
+                            )
+                        }
+                    },
+                    onAddMemory = { category, title, content ->
+                        lifecycleScope.launch {
+                            memoryDao.insert(
+                                LearningMemoryEntity(
+                                    category = category,
+                                    title = title,
+                                    content = content
+                                )
+                            )
+                        }
                     }
                 )
             }
@@ -151,10 +184,14 @@ class MainActivity : ComponentActivity() {
 private fun NexusApp(
     tasks: List<StudyTaskEntity>,
     words: List<VocabularyEntity>,
+    mistakes: List<MistakeEntity>,
+    memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
     onAddTask: (String, String, Int, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
-    onReviewWord: (VocabularyEntity, Int) -> Unit
+    onReviewWord: (VocabularyEntity, Int) -> Unit,
+    onAddMistake: (String, String, String, String) -> Unit,
+    onAddMemory: (String, String, String) -> Unit
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     Column(Modifier.fillMaxSize().background(Space)) {
@@ -172,8 +209,14 @@ private fun NexusApp(
                     onAddWord = onAddWord,
                     onReviewWord = onReviewWord
                 )
-                Page.MISTAKES -> SimplePage("MISTAKE LAB", "每一道错题，都应该留下下一次进步的线索。", "错题内容、答案、分析、知识点标签和图片引用的数据表已经建立。")
-                Page.MEMORY -> SimplePage("LEARNING MEMORY", "让学习经历沉淀下来，而不是每次从零开始。", "个人学习记忆的数据表已经建立，后续会加入可检索与编辑界面。")
+                Page.MISTAKES -> MistakeScreen(
+                    mistakes = mistakes,
+                    onAddMistake = onAddMistake
+                )
+                Page.MEMORY -> MemoryScreen(
+                    entries = memoryEntries,
+                    onAddMemory = onAddMemory
+                )
             }
         }
         NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
@@ -488,6 +531,201 @@ private fun VocabularyScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) { Text("取消", color = Muted) }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun MistakeScreen(
+    mistakes: List<MistakeEntity>,
+    onAddMistake: (String, String, String, String) -> Unit
+) {
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var question by rememberSaveable { mutableStateOf("") }
+    var analysis by rememberSaveable { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("MISTAKE NOTEBOOK", color = Muted, fontSize = 9.sp)
+            }
+            Text("＋ Add mistake", color = Ice, fontSize = 11.sp,
+                modifier = Modifier.clickable { showDialog = true })
+        }
+        Text("Turn errors into insight.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("${mistakes.size} records saved locally", color = Muted, fontSize = 11.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            if (mistakes.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "还没有错题记录。把题目和当时的思路记下来，下一次复习就有了抓手。",
+                            Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
+                        )
+                    }
+                }
+            } else {
+                items(mistakes, key = { it.id }) { mistake ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(mistake.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(mistake.subject, color = Ice, fontSize = 10.sp)
+                            if (mistake.questionText.isNotBlank()) {
+                                Text(mistake.questionText, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                            if (mistake.analysis.isNotBlank()) {
+                                Divider(color = Color(0xFF2A3B50))
+                                Text("复盘", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(mistake.analysis, color = Ink, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            containerColor = Panel,
+            title = { Text("记录一道错题", color = Ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    OutlinedTextField(subject, { subject = it }, label = { Text("科目") }, singleLine = true)
+                    OutlinedTextField(title, { title = it }, label = { Text("简短标题") }, singleLine = true)
+                    OutlinedTextField(
+                        question, { question = it }, label = { Text("题目 / 错误过程") },
+                        minLines = 2, maxLines = 4
+                    )
+                    OutlinedTextField(
+                        analysis, { analysis = it }, label = { Text("原因与正确思路") },
+                        minLines = 2, maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onAddMistake(subject.trim(), title.trim(), question.trim(), analysis.trim())
+                        subject = ""
+                        title = ""
+                        question = ""
+                        analysis = ""
+                        showDialog = false
+                    }
+                ) { Text("保存", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text("取消", color = Muted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MemoryScreen(
+    entries: List<LearningMemoryEntity>,
+    onAddMemory: (String, String, String) -> Unit
+) {
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    var category by rememberSaveable { mutableStateOf("学习策略") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var content by rememberSaveable { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("LEARNING MEMORY", color = Muted, fontSize = 9.sp)
+            }
+            Text("＋ Add memory", color = Ice, fontSize = 11.sp,
+                modifier = Modifier.clickable { showDialog = true })
+        }
+        Text("Keep what matters.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("${entries.size} notes saved locally", color = Muted, fontSize = 11.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            if (entries.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "这里可以保存学习策略、阶段目标、薄弱点和你希望 NEXUS 记住的学习偏好。",
+                            Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
+                        )
+                    }
+                }
+            } else {
+                items(entries, key = { it.id }) { entry ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(entry.category, color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(entry.title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(entry.content, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            containerColor = Panel,
+            title = { Text("保存一条学习记忆", color = Ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    OutlinedTextField(category, { category = it }, label = { Text("分类") }, singleLine = true)
+                    OutlinedTextField(title, { title = it }, label = { Text("标题") }, singleLine = true)
+                    OutlinedTextField(
+                        content, { content = it }, label = { Text("内容") },
+                        minLines = 3, maxLines = 5
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank() && content.isNotBlank(),
+                    onClick = {
+                        onAddMemory(category.trim(), title.trim(), content.trim())
+                        title = ""
+                        content = ""
+                        showDialog = false
+                    }
+                ) { Text("保存", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text("取消", color = Muted) }
             }
         )
     }
