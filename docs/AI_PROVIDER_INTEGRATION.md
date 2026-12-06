@@ -70,6 +70,15 @@ Important version note: the current V4.1 Flash model is called using `deepseek-f
 
 DeepSeek documents thinking controls such as `thinking` and `reasoning_effort`. Keep these provider-specific fields inside the DeepSeek adapter instead of adding them indiscriminately to all providers.
 
+
+## Direct endpoint policy
+
+GLM's documented OpenAI-compatible base URL is `https://open.bigmodel.cn/api/paas/v4`, with Bearer authentication. There is no API requirement to use a Cloudflare relay. Direct reachability is a network-path question: DNS, TLS, ISP routing, regional policy, or a local proxy can affect it. NEXUS therefore tries the official endpoint first and only uses a custom HTTPS relay if the user explicitly configures one.
+
+For TeleAI Chat Completions, the official endpoint is `https://api-maas.teleai.com.cn/v1/chat/completions`. The platform accepts either `Authorization: Bearer <API_KEY>` or `x-api-key: <API_KEY>`, but not both. NEXUS currently uses the documented Bearer option. If the account-specific token or network rejects that path, show the HTTP/network diagnostic rather than silently changing authentication or routing.
+
+For DeepSeek V4.1 Flash, use `https://api.deepseek.com` and model ID `deepseek-flash`. DeepSeek's current API documentation identifies this as the V4.1 Flash model; do not assume a literal `deepseek-v4.1` ID.
+
 ## Provider adapter contract
 
 Each provider adapter should expose:
