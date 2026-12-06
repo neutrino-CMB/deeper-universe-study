@@ -768,7 +768,7 @@ private fun NexusApp(
             }
         }
         if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            Page.values().filter { it != Page.HOME }.forEach { item ->
+            listOf(Page.HOME, Page.PLAN, Page.LANGUAGE, Page.RECITATION, Page.GOALS).forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },
