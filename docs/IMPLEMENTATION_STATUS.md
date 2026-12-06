@@ -1,28 +1,45 @@
 # NEXUS Implementation Status
 
 ## Implemented in repository
-- Android Kotlin / Jetpack Compose application scaffold.
-- Deep-space visual direction and a first dashboard.
+
+- Native Android Kotlin / Jetpack Compose application scaffold and deep-space design.
 - Bottom navigation for Home, Plan, Words, Mistakes, and Memory.
 - Room database with tables and DAOs for study tasks, vocabulary, mistakes, learning memory, and vocabulary review logs.
-- Home dashboard task creation and completion backed by Room; task records are now persisted locally.
-- Initial SM-2-inspired vocabulary scheduling calculation.
-- GitHub Actions workflow for debug APK builds and artifact upload.
-- Initial public API profiles documented for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
-- Provider catalog code with official endpoint presets and selectable model IDs.
-- Android Keystore-backed AES-GCM vault for per-provider personal API keys (storage primitive only; no key-entry screen yet).
+- Home task creation with date/time selection, persisted completion state, and today's task progress.
+- Plan screen grouped by scheduled date, with task completion checkboxes.
+- Vocabulary add flow, due-review list, three recall grades, adaptive next-review dates, and persisted review history.
+- Mistake notebook create/list flow for subject, title, question/error notes, and analysis.
+- Learning-memory create/list flow with category, title, and content.
+- Public API profiles and provider catalog for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
+- Provider settings screen for model IDs and optional HTTPS endpoint overrides.
+- Android Keystore-backed AES-GCM storage for personal provider API keys, with local delete action.
+- User-confirmed provider connection test that sends a fixed minimal prompt and does not send learning records.
+- GitHub Actions workflow builds debug APKs and uploads `nexus-debug-apk` artifacts.
 
 ## Not yet implemented
-- Full weekly plan editor, task time editing, and task deletion UI.
-- Vocabulary import, cards, practice UI, and review flow connected to Room.
-- Mistake capture/edit screens, image attachment workflow, OCR, and knowledge-point links.
-- Learning memory create/edit/search UI.
-- AI provider settings UI, credential entry/deletion screens, connection tests, streaming chat, and configurable relay routing.
-- Scheduled notifications and permission onboarding.
-- Export/import and backup.
+
+- Full task editing/deletion, drag-and-drop ordering, duration tracking, and a richer week calendar.
+- Vocabulary bulk import, spelling/listening/pronunciation practice, example management, and review analytics.
+- Mistake editing/deletion, image capture/attachments, OCR, tag editor, and knowledge-point linking.
+- Learning-memory editing, deletion, search, and AI-assisted retrieval.
+- Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
+- Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
+- Scheduled notifications, runtime permission onboarding, and battery/OEM behavior validation.
+- App-managed encrypted export/import and backup.
+
+## Security notes
+
+- Personal API keys are encrypted at rest using an Android Keystore-held AES-GCM key.
+- Keys are never stored in source control or hardcoded into the APK.
+- Custom endpoints are HTTPS-only and are shown as user-configured routes. A custom proxy can see requests and credentials sent through it; only configure a trusted endpoint.
+- Android cloud backup is disabled until an app-managed export flow can treat learning data and device-bound keys safely.
 
 ## Validation
-- Debug APK build #5 succeeded for the original Compose scaffold (commit `f91dbc9`).
-- GitHub Actions run #14 succeeded with the Room database and persistent task create/complete flow (commit `20a31f2`); artifact `nexus-debug-apk` was uploaded.
-- Later additions (task time picker, provider catalog, Android Keystore credential vault, and vocabulary review screen) are newer than run #14 and still need their own successful CI verification.
+
+- GitHub Actions run #5 succeeded for the original Compose scaffold (commit `f91dbc9`).
+- Run #14 succeeded with the Room database and persistent task create/complete flow (commit `20a31f2`).
+- Run #21 succeeded with vocabulary UI/review, provider catalog, and Keystore credential storage (commit `ce3b789`).
+- Run #26 succeeded with mistake and learning-memory screens (commit `1e3643a`).
+- Run #27 succeeded with the date/time scheduler and Plan screen (commit `5bace1b`).
+- Provider settings / connection-test UI and current CI deduplication are newer; final CI verification is pending.
 - HarmonyOS device install and runtime compatibility are not yet tested.
