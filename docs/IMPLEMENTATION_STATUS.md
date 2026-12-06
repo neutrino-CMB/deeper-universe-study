@@ -75,3 +75,15 @@ Not yet implemented:
 - Partial / postponed task states and automatic rescheduling proposals.
 - Workload capacity and free-time planning.
 - Weekly review.
+
+
+## Study session tracking — 2026-12-06
+
+Implemented on `feat/chinese-weekly-planner`:
+- Added a persistent `study_sessions` table linked to study tasks, with cascade cleanup when a task is deleted.
+- Added Room migration 1 → 2; existing task, vocabulary, mistake, memory, and review-log data are preserved.
+- Added start, pause, resume, and finish actions in the weekly planner.
+- Elapsed time is accumulated across pauses and the active session is restored from Room after process recreation.
+- Finished sessions retain actual elapsed duration for later daily / weekly planned-versus-actual review.
+
+Validation is pending in GitHub Actions. Device-level background / process-death testing remains outstanding.
