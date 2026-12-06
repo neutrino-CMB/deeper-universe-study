@@ -43,6 +43,7 @@ import com.nexus.learning.data.local.WeeklyReviewEntity
 import com.nexus.learning.data.local.ChatMessageEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
+import com.nexus.learning.data.local.LanguageItemEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.GoalSubtopicEntity
@@ -83,7 +84,7 @@ private val Muted = Color(0xFF91A7BE)
 private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
-    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("背诵", "文"),
+    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("词汇", "文"), LANGUAGE("英语", "A"),
     AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("六周目标", "◎")
 }
 
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
         val dailyReviewDao = database.dailyReviewDao()
         val weeklyReviewDao = database.weeklyReviewDao()
         val vocabularyDao = database.vocabularyDao()
+        val languageItemDao = database.languageItemDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
         val memoryDao = database.learningMemoryDao()
@@ -175,6 +177,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(ProviderCatalog.presets.associate { it.id to providerSettingsStore.baseUrlOverride(it.id) })
             }
             val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
+            val languageItems by languageItemDao.observeAll().collectAsState(initial = emptyList())
             val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
             val sixWeekGoals by sixWeekGoalDao.observeAll().collectAsState(initial = emptyList())
@@ -203,6 +206,7 @@ class MainActivity : ComponentActivity() {
                         examDateMillis = dateMillis
                     },
                     words = words,
+                    languageItems = languageItems,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
                     sixWeekGoals = sixWeekGoals,
@@ -427,6 +431,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onAddLanguageItem = { kind, expression, meaning, context ->
+                        lifecycleScope.launch {
+                            languageItemDao.insert(LanguageItemEntity(kind = kind, expression = expression, meaning = meaning, context = context, dueAtMillis = System.currentTimeMillis()))
+                        }
+                    },
+                    onReviewLanguageItem = { item, quality ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            val interval = when (quality) { 1 -> 1; 3 -> if (item.intervalDays <= 1) 2 else (item.intervalDays * 1.5).toInt().coerceAtMost(7); else -> when (item.intervalDays) { 0 -> 3; 1 -> 3; 2, 3 -> 7; else -> (item.intervalDays * 2).coerceAtMost(30) } }
+                            val ease = (item.easeFactor + when (quality) { 1 -> -0.2; 3 -> -0.05; else -> 0.1 }).coerceIn(1.3, 3.0)
+                            languageItemDao.update(item.copy(repetitions = if (quality == 1) 0 else item.repetitions + 1, easeFactor = ease, intervalDays = interval, dueAtMillis = now + interval * 86_400_000L, lastReviewedAtMillis = now, updatedAtMillis = now))
+                        }
+                    },
                     onAddWord = { term, meaning ->
                         lifecycleScope.launch {
                             vocabularyDao.insert(
@@ -567,6 +584,7 @@ private fun NexusApp(
     examDateMillis: Long,
     onSaveExamDate: (Long) -> Unit,
     words: List<VocabularyEntity>,
+    languageItems: List<LanguageItemEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
@@ -586,6 +604,8 @@ private fun NexusApp(
     onPickAgentAvatar: () -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
+    onAddLanguageItem: (String, String, String, String) -> Unit,
+    onReviewLanguageItem: (LanguageItemEntity, Int) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
     onAddMistake: (String, String, String, String, String) -> Unit,
@@ -680,6 +700,11 @@ private fun NexusApp(
                     onPickUserAvatar = onPickUserAvatar,
                     onPickAgentAvatar = onPickAgentAvatar,
                     onClearChat = onClearAgentChat
+                )
+                Page.LANGUAGE -> EnglishPracticeScreen(
+                    items = languageItems,
+                    onAdd = onAddLanguageItem,
+                    onReview = onReviewLanguageItem
                 )
                 Page.WORDS -> VocabularyScreen(
                     words = words,
