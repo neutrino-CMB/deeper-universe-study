@@ -251,7 +251,8 @@ data class RecitationSegmentEntity(
     val content: String,
     val state: String = "NEW",
     val attempts: Int = 0,
-    val lastPracticedAtMillis: Long? = null
+    val lastPracticedAtMillis: Long? = null,
+    @ColumnInfo(defaultValue = "0") val nextReviewAtMillis: Long = 0L
 )
 
 @Entity(tableName = "mistakes")
@@ -570,7 +571,7 @@ interface VocabularyReviewLogDao {
         SubtopicActivityEntity::class,
         GoalReviewLogEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -829,6 +830,12 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE recitation_segments ADD COLUMN nextReviewAtMillis INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("UPDATE recitation_segments SET nextReviewAtMillis = CASE WHEN lastPracticedAtMillis IS NULL THEN 0 WHEN state = 'MASTERED' THEN lastPracticedAtMillis + 259200000 ELSE lastPracticedAtMillis + 86400000 END")
+            }
+        }
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -838,7 +845,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
             }
     }
 }
