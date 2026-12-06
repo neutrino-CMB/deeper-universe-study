@@ -41,6 +41,9 @@ Last updated: 2026-12-06
 - [ ] Target-device validation, including migration and reminder behavior
 
 ## M2 — English learning system
+- [ ] Daily dictation workflow: spelling, phrase recall, sentence reconstruction, and writing production
+- [ ] Per-item mastery state separate from completion check-ins
+
 
 - [x] Personal English workflow and corpus-aware phrase specification
 - [x] Daily recall planner with configurable targets (defaults: 30 words, 20 chunks, 5 reading sentences, 3 writing sentences)
@@ -55,6 +58,13 @@ Last updated: 2026-12-06
 - [ ] AI-assisted phrase extraction with evidence, frequency, dispersion, and skill tags
 
 ## M3 — Subject workspaces
+- [ ] Goal hierarchy: six-week target → weekly allocation → daily check-ins, with editable counts and units
+- [ ] Progress roll-up: weekly and six-week totals derived from timestamped check-in logs
+- [ ] Multi-step module checklist for textbook, printed extra practice, and lessons/videos
+- [ ] Chinese recitation and classical Chinese comprehension dictation, including blind recall and error tracking
+- [ ] Cross-week retention queue for previously studied modules
+- [ ] Subject-specific weak-point registry with test results, mastery, and next review date
+
 
 - [ ] Mathematics: error taxonomy, knowledge-point links, solution method, and variant practice
 - [ ] Physics: model selection, diagram / force analysis, derivation, and condition checks
@@ -78,3 +88,7 @@ Last updated: 2026-12-06
 - [ ] Accessibility, privacy, and performance pass
 - [ ] HarmonyOS target-device compatibility testing
 - [ ] Signed release APK
+
+
+## Goal tracking semantics
+A goal's progress is not a single boolean. Six-week and weekly targets are user-configurable counts with a unit (for example poems, modules, sets, or lessons). Timestamped progress logs support both weekly and six-week rollups. A check-in means the planned learning activity was done; it does not prove mastery. Dictation, comprehension checks, and periodic retests record mastery separately. Prior modules remain in a retention queue after the current weekly focus changes.
