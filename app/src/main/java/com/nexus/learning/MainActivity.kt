@@ -1092,6 +1092,13 @@ private fun PlanScreen(
                 val dayStart = day.timeInMillis
                 val nextDay = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
                 val dayTasks = weekTasks.filter { it.scheduledAtMillis >= dayStart && it.scheduledAtMillis < nextDay }
+                val daySessions = studySessions.filter { session ->
+                    session.endedAtMillis?.let { it >= dayStart && it < nextDay } == true
+                }
+                val activeForDay = activeSession?.takeIf { session -> dayTasks.any { it.id == session.taskId } }
+                val dayActualMinutes = (daySessions.sumOf { it.accumulatedMillis } +
+                    (activeForDay?.let { sessionElapsed(it) } ?: 0L)) / 60_000L
+                val dayPlannedMinutes = dayTasks.sumOf { it.durationMinutes }
                 val dayLabel = SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(day.time)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1102,6 +1109,11 @@ private fun PlanScreen(
                             Text(dayLabel, color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text("${dayTasks.count { it.isCompleted }}/${dayTasks.size} 完成", color = Muted, fontSize = 10.sp)
                         }
+                        Text(
+                            "计划 ${dayPlannedMinutes} 分钟  ·  实际 ${dayActualMinutes} 分钟",
+                            color = if (dayActualMinutes > 0) Mint else Muted,
+                            fontSize = 9.sp
+                        )
                         if (dayTasks.isEmpty()) {
                             Text("暂无安排", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
                         } else {
