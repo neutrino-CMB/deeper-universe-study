@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
+import com.nexus.learning.data.local.GoalSubtopicEntity
+import com.nexus.learning.data.local.SubtopicActivityEntity
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -34,11 +36,24 @@ private val GoalMint = Color(0xFF7DDDB0)
 internal fun SixWeekGoalsScreen(
     goals: List<SixWeekGoalEntity>,
     progressLogs: List<GoalProgressLogEntity>,
+    subtopics: List<GoalSubtopicEntity>,
+    activities: List<SubtopicActivityEntity>,
+    onAddSubtopic: (Long, String, String) -> Unit,
+    onAddActivity: (Long, String, String) -> Unit,
+    onToggleActivity: (SubtopicActivityEntity) -> Unit,
     onAddGoal: (String, String, String, String, String, String, String, Int, Int) -> Unit,
     onAddProgress: (Long, Int, String) -> Unit,
     onUpdateGoal: (SixWeekGoalEntity) -> Unit
 ) {
     var showEditor by rememberSaveable { mutableStateOf(false) }
+    var showSubtopicEditor by rememberSaveable { mutableStateOf(false) }
+    var showActivityEditor by rememberSaveable { mutableStateOf(false) }
+    var selectedGoalId by rememberSaveable { mutableLongStateOf(0L) }
+    var selectedSubtopicId by rememberSaveable { mutableLongStateOf(0L) }
+    var subtopicTitle by rememberSaveable { mutableStateOf("") }
+    var subtopicDetail by rememberSaveable { mutableStateOf("") }
+    var sourceType by rememberSaveable { mutableStateOf("教辅") }
+    var sourceTitle by rememberSaveable { mutableStateOf("") }
     var subject by rememberSaveable { mutableStateOf("数学") }
     var module by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
@@ -125,6 +140,49 @@ internal fun SixWeekGoalsScreen(
                             }
                             if (goal.baseline.isNotBlank()) Text("当前水平：${goal.baseline}", color = GoalMuted, fontSize = 11.sp)
                             if (goal.weakPoints.isNotBlank()) Text("薄弱点：${goal.weakPoints}", color = GoalMuted, fontSize = 11.sp, lineHeight = 17.sp)
+
+                            val goalSubtopics = subtopics.filter { it.goalId == goal.id }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("学习拆解 · ${goalSubtopics.size} 个子板块", color = GoalMuted, fontSize = 10.sp)
+                                    TextButton(onClick = {
+                                        selectedGoalId = goal.id
+                                        showSubtopicEditor = true
+                                    }) { Text("＋ 子板块", color = GoalIce, fontSize = 10.sp) }
+                                }
+                                goalSubtopics.forEach { subtopic ->
+                                    val sourceItems = activities.filter { it.subtopicId == subtopic.id }
+                                    val completedSources = sourceItems.count { it.isCompleted }
+                                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1726)),
+                                        shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(subtopic.title, color = GoalInk, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                                    if (subtopic.detail.isNotBlank()) Text(subtopic.detail, color = GoalMuted, fontSize = 10.sp)
+                                                }
+                                                Text("$completedSources/${sourceItems.size}", color = GoalIce, fontSize = 10.sp)
+                                            }
+                                            sourceItems.forEach { activity ->
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                    Checkbox(checked = activity.isCompleted, onCheckedChange = { onToggleActivity(activity) },
+                                                        colors = CheckboxDefaults.colors(checkedColor = GoalMint, uncheckedColor = GoalMuted))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(activity.sourceTitle, color = if (activity.isCompleted) GoalMuted else GoalInk, fontSize = 10.sp)
+                                                        Text(activity.sourceType, color = GoalMuted, fontSize = 9.sp)
+                                                    }
+                                                }
+                                            }
+                                            TextButton(onClick = {
+                                                selectedSubtopicId = subtopic.id
+                                                showActivityEditor = true
+                                            }) { Text("＋ 学习来源（教辅 / 加练 / 网课）", color = GoalIce, fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (isDue) "需要复测" else "下次复测：${dateFormat.format(Date(goal.nextReviewAtMillis))}",
@@ -149,6 +207,53 @@ internal fun SixWeekGoalsScreen(
                 }
             }
         }
+    }
+
+
+    if (showSubtopicEditor) {
+        AlertDialog(
+            onDismissRequest = { showSubtopicEditor = false },
+            containerColor = GoalPanel,
+            title = { Text("拆分学习板块", color = GoalInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(subtopicTitle, { subtopicTitle = it }, label = { Text("子板块名称，如：椭圆定义与性质") }, singleLine = true)
+                    OutlinedTextField(subtopicDetail, { subtopicDetail = it }, label = { Text("学习要求 / 备注") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = subtopicTitle.isNotBlank(), onClick = {
+                    onAddSubtopic(selectedGoalId, subtopicTitle.trim(), subtopicDetail.trim())
+                    subtopicTitle = ""; subtopicDetail = ""; showSubtopicEditor = false
+                }) { Text("添加", color = GoalIce) }
+            },
+            dismissButton = { TextButton(onClick = { showSubtopicEditor = false }) { Text("取消", color = GoalMuted) } }
+        )
+    }
+
+    if (showActivityEditor) {
+        AlertDialog(
+            onDismissRequest = { showActivityEditor = false },
+            containerColor = GoalPanel,
+            title = { Text("添加学习来源", color = GoalInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("教辅", "打印加练", "网课", "自学", "其他").forEach { type ->
+                            FilterChip(selected = sourceType == type, onClick = { sourceType = type }, label = { Text(type, fontSize = 10.sp) })
+                        }
+                    }
+                    OutlinedTextField(sourceTitle, { sourceTitle = it }, label = { Text("具体材料 / 课程名称") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = sourceTitle.isNotBlank(), onClick = {
+                    onAddActivity(selectedSubtopicId, sourceType, sourceTitle.trim())
+                    sourceTitle = ""; showActivityEditor = false
+                }) { Text("添加", color = GoalIce) }
+            },
+            dismissButton = { TextButton(onClick = { showActivityEditor = false }) { Text("取消", color = GoalMuted) } }
+        )
     }
 
     if (showEditor) {
