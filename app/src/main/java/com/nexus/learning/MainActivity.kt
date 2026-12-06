@@ -43,6 +43,7 @@ import com.nexus.learning.data.local.WeeklyReviewEntity
 import com.nexus.learning.data.local.ChatMessageEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
+import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -75,7 +76,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("背诵", "文"),
-    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
+    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("六周目标", "◎")
 }
 
 class MainActivity : ComponentActivity() {
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
         val agentProfileStore = AgentProfileStore(applicationContext)
         val examProfileStore = ExamProfileStore(applicationContext)
         val chatDao = database.chatMessageDao()
+        val sixWeekGoalDao = database.sixWeekGoalDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         val notificationPermissionLauncher = registerForActivityResult(
@@ -156,6 +158,7 @@ class MainActivity : ComponentActivity() {
             val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
             val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
+            val sixWeekGoals by sixWeekGoalDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -179,6 +182,24 @@ class MainActivity : ComponentActivity() {
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
+                    sixWeekGoals = sixWeekGoals,
+                    onAddSixWeekGoal = { subject, module, target, baseline, weakPoints, priority ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            sixWeekGoalDao.insert(SixWeekGoalEntity(
+                                subject = subject, module = module, target = target,
+                                baseline = baseline, weakPoints = weakPoints, priority = priority,
+                                startAtMillis = now,
+                                endAtMillis = now + 42L * 24L * 60L * 60L * 1000L,
+                                nextReviewAtMillis = now + 24L * 60L * 60L * 1000L
+                            ))
+                        }
+                    },
+                    onUpdateSixWeekGoal = { goal ->
+                        lifecycleScope.launch {
+                            sixWeekGoalDao.update(goal.copy(updatedAtMillis = System.currentTimeMillis()))
+                        }
+                    },
                     onToggleTask = { task ->
                         val now = System.currentTimeMillis()
                         lifecycleScope.launch {
@@ -501,6 +522,9 @@ private fun NexusApp(
     onAddMistake: (String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
     onAddMemory: (String, String, String) -> Unit,
+    sixWeekGoals: List<SixWeekGoalEntity>,
+    onAddSixWeekGoal: (String, String, String, String, String, String) -> Unit,
+    onUpdateSixWeekGoal: (SixWeekGoalEntity) -> Unit,
     savedProviderIds: Set<String>,
     providerModelIds: Map<String, String>,
     providerEndpoints: Map<String, String>,
@@ -587,6 +611,11 @@ private fun NexusApp(
                 Page.MEMORY -> MemoryScreen(
                     entries = memoryEntries,
                     onAddMemory = onAddMemory
+                )
+                Page.GOALS -> SixWeekGoalsScreen(
+                    goals = sixWeekGoals,
+                    onAddGoal = onAddSixWeekGoal,
+                    onUpdateGoal = onUpdateSixWeekGoal
                 )
             }
         }
