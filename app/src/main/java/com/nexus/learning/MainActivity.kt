@@ -244,6 +244,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
+                    onAdvanceWordRound = { word ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            vocabularyDao.update(word.copy(
+                                bookRound = word.bookRound + 1,
+                                lastRoundSeenAtMillis = now,
+                                updatedAtMillis = now
+                            ))
+                        }
+                    },
                     onReviewWord = { word, quality ->
                         lifecycleScope.launch {
                             val reviewedAt = Instant.now()
@@ -360,6 +370,7 @@ private fun NexusApp(
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
+    onAdvanceWordRound: (VocabularyEntity) -> Unit,
     onAddMistake: (String, String, String, String) -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     savedProviderIds: Set<String>,
@@ -413,7 +424,8 @@ private fun NexusApp(
                 Page.WORDS -> VocabularyScreen(
                     words = words,
                     onAddWord = onAddWord,
-                    onReviewWord = onReviewWord
+                    onReviewWord = onReviewWord,
+                    onAdvanceWordRound = onAdvanceWordRound
                 )
                 Page.MISTAKES -> MistakeScreen(
                     mistakes = mistakes,
@@ -668,14 +680,18 @@ private fun TaskRow(task: StudyTaskEntity, onToggle: () -> Unit) {
 private fun VocabularyScreen(
     words: List<VocabularyEntity>,
     onAddWord: (String, String) -> Unit,
-    onReviewWord: (VocabularyEntity, Int) -> Unit
+    onReviewWord: (VocabularyEntity, Int) -> Unit,
+    onAdvanceWordRound: (VocabularyEntity) -> Unit
 ) {
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var newTerm by rememberSaveable { mutableStateOf("") }
     var newMeaning by rememberSaveable { mutableStateOf("") }
+    var selectedRound by rememberSaveable { mutableIntStateOf(1) }
     val now = System.currentTimeMillis()
     val dueCount = words.count { it.dueAtMillis <= now }
-    val orderedWords = words.sortedBy { it.dueAtMillis }
+    val maxRound = (words.maxOfOrNull { it.bookRound } ?: 1).coerceAtLeast(1)
+    val roundWords = words.filter { it.bookRound == selectedRound }
+    val orderedWords = roundWords.sortedBy { it.dueAtMillis }
 
     Column(
         Modifier.fillMaxSize()
@@ -693,6 +709,16 @@ private fun VocabularyScreen(
                 modifier = Modifier.clickable { showAddDialog = true })
         }
         Text("让记忆真正留下来。", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("整本词库轮次与间隔复习分开计算，不会因为见过一次就自动判定掌握。", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            (1..maxRound).forEach { round ->
+                TextButton(onClick = { selectedRound = round },
+                    colors = ButtonDefaults.textButtonColors(contentColor = if (selectedRound == round) Ice else Muted),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)) {
+                    Text("第 ${round} 轮", fontSize = 10.sp)
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp),
@@ -701,7 +727,10 @@ private fun VocabularyScreen(
                     Text("今日待复习", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text("$dueCount", color = Ice, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("词库总量", color = Muted, fontSize = 11.sp)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("词库总量 ${words.size}", color = Muted, fontSize = 11.sp)
+                    Text("第 ${selectedRound} 轮待过关 ${roundWords.size} 个", color = Ice, fontSize = 10.sp)
+                }
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
@@ -710,7 +739,7 @@ private fun VocabularyScreen(
                     Card(colors = CardDefaults.cardColors(containerColor = Panel),
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "这里还没有单词。把今天遇到的第一个生词收进来，NEXUS 会为它安排复习间隔。",
+                            if (words.isEmpty()) "这里还没有单词。把今天遇到的第一个生词收进来，NEXUS 会为它安排复习间隔。" else "第 ${selectedRound} 轮暂时没有待过关的词。可以切换轮次，或继续收录新词。",
                             Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
                         )
                     }
@@ -730,6 +759,14 @@ private fun VocabularyScreen(
                                     .format(Date(word.dueAtMillis)),
                                 color = if (isDue) Ice else Muted, fontSize = 10.sp
                             )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("整本词库：第 ${word.bookRound} 轮", color = Muted, fontSize = 9.sp)
+                                TextButton(onClick = { onAdvanceWordRound(word) },
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) {
+                                    Text("本轮已过 → 第 ${word.bookRound + 1} 轮", color = Ice, fontSize = 9.sp)
+                                }
+                            }
                             if (isDue) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     TextButton(onClick = { onReviewWord(word, 1) }) {
