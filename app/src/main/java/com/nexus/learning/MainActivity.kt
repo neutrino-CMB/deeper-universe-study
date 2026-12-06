@@ -74,8 +74,8 @@ private val Muted = Color(0xFF91A7BE)
 private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
-    HOME("首页", "⌂"), PLAN("计划", "▦"), WORDS("英语", "文"),
-    AGENT("对话", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
+    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("背诵", "文"),
+    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇")
 }
 
 class MainActivity : ComponentActivity() {
@@ -509,7 +509,7 @@ private fun NexusApp(
     onDeleteProviderKey: (String) -> Unit,
     onTestProvider: suspend (String, String, String) -> String
 ) {
-    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var page by rememberSaveable { mutableStateOf(Page.PLAN) }
     var showProviderSettings by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Space)) {
         Box(Modifier.weight(1f)) {
@@ -590,7 +590,7 @@ private fun NexusApp(
             }
         }
         if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            Page.values().forEach { item ->
+            Page.values().filter { it != Page.HOME }.forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },
@@ -1389,16 +1389,16 @@ private fun PlanScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("每周学习计划", color = Muted, fontSize = 10.sp)
+                Text("STUDY TIMELINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
         }
-        Text("把一周安排清楚。", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("你的时间线", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { weekOffset-- }) { Text("‹ 上一周", color = Ice) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (weekOffset == 0) "本周计划" else if (weekOffset < 0) "过去的计划" else "未来计划",
+                Text(if (weekOffset == 0) "本周" else if (weekOffset < 0) "过去" else "未来",
                     color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(weekLabel, color = Muted, fontSize = 10.sp)
             }
