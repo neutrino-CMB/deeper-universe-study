@@ -49,6 +49,49 @@ data class GoalProgressLogEntity(
     @ColumnInfo(defaultValue = "''") val note: String = ""
 )
 
+
+@Entity(
+    tableName = "goal_subtopics",
+    foreignKeys = [ForeignKey(
+        entity = SixWeekGoalEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["goalId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["goalId"]), Index(value = ["goalId", "sortOrder"])]
+)
+data class GoalSubtopicEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val title: String,
+    val detail: String = "",
+    val sortOrder: Int = 0,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "subtopic_activities",
+    foreignKeys = [ForeignKey(
+        entity = GoalSubtopicEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["subtopicId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["subtopicId"]), Index(value = ["completedAtMillis"])]
+)
+data class SubtopicActivityEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val subtopicId: Long,
+    val sourceType: String,
+    val sourceTitle: String,
+    val isCompleted: Boolean = false,
+    val completedAtMillis: Long? = null,
+    val note: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "study_tasks")
 data class StudyTaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -259,6 +302,43 @@ interface GoalProgressLogDao {
     suspend fun deleteForGoal(goalId: Long)
 }
 
+
+@Dao
+interface GoalSubtopicDao {
+    @Query("SELECT * FROM goal_subtopics ORDER BY goalId ASC, sortOrder ASC, createdAtMillis ASC")
+    fun observeAll(): Flow<List<GoalSubtopicEntity>>
+
+    @Query("SELECT * FROM goal_subtopics WHERE goalId = :goalId ORDER BY sortOrder ASC, createdAtMillis ASC")
+    fun observeForGoal(goalId: Long): Flow<List<GoalSubtopicEntity>>
+
+    @Insert
+    suspend fun insert(subtopic: GoalSubtopicEntity): Long
+
+    @Update
+    suspend fun update(subtopic: GoalSubtopicEntity)
+
+    @Delete
+    suspend fun delete(subtopic: GoalSubtopicEntity)
+}
+
+@Dao
+interface SubtopicActivityDao {
+    @Query("SELECT * FROM subtopic_activities ORDER BY createdAtMillis ASC, id ASC")
+    fun observeAll(): Flow<List<SubtopicActivityEntity>>
+
+    @Query("SELECT * FROM subtopic_activities WHERE subtopicId = :subtopicId ORDER BY createdAtMillis ASC, id ASC")
+    fun observeForSubtopic(subtopicId: Long): Flow<List<SubtopicActivityEntity>>
+
+    @Insert
+    suspend fun insert(activity: SubtopicActivityEntity): Long
+
+    @Update
+    suspend fun update(activity: SubtopicActivityEntity)
+
+    @Delete
+    suspend fun delete(activity: SubtopicActivityEntity)
+}
+
 @Dao
 interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages ORDER BY createdAtMillis ASC, id ASC")
@@ -446,9 +526,11 @@ interface VocabularyReviewLogDao {
         RecitationPassageEntity::class,
         RecitationSegmentEntity::class,
         SixWeekGoalEntity::class,
-        GoalProgressLogEntity::class
+        GoalProgressLogEntity::class,
+        GoalSubtopicEntity::class,
+        SubtopicActivityEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -466,6 +548,8 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun recitationSegmentDao(): RecitationSegmentDao
     abstract fun sixWeekGoalDao(): SixWeekGoalDao
     abstract fun goalProgressLogDao(): GoalProgressLogDao
+    abstract fun goalSubtopicDao(): GoalSubtopicDao
+    abstract fun subtopicActivityDao(): SubtopicActivityDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -647,6 +731,42 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS goal_subtopics (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        goalId INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        detail TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        FOREIGN KEY(goalId) REFERENCES six_week_goals(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_subtopics_goalId ON goal_subtopics(goalId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_goal_subtopics_goalId_sortOrder ON goal_subtopics(goalId, sortOrder)")
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS subtopic_activities (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        subtopicId INTEGER NOT NULL,
+                        sourceType TEXT NOT NULL,
+                        sourceTitle TEXT NOT NULL,
+                        isCompleted INTEGER NOT NULL,
+                        completedAtMillis INTEGER,
+                        note TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        FOREIGN KEY(subtopicId) REFERENCES goal_subtopics(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_subtopic_activities_subtopicId ON subtopic_activities(subtopicId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_subtopic_activities_completedAtMillis ON subtopic_activities(completedAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -656,7 +776,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { INSTANCE = it }
             }
     }
 }
