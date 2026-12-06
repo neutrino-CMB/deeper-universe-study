@@ -44,6 +44,8 @@ import com.nexus.learning.data.local.ChatMessageEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.data.local.LanguageItemEntity
+import com.nexus.learning.data.local.RecitationPassageEntity
+import com.nexus.learning.data.local.RecitationSegmentEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.GoalSubtopicEntity
@@ -84,7 +86,7 @@ private val Muted = Color(0xFF91A7BE)
 private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
-    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("词汇", "文"), LANGUAGE("英语", "A"),
+    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
     AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("六周目标", "◎")
 }
 
@@ -98,6 +100,8 @@ class MainActivity : ComponentActivity() {
         val weeklyReviewDao = database.weeklyReviewDao()
         val vocabularyDao = database.vocabularyDao()
         val languageItemDao = database.languageItemDao()
+        val recitationPassageDao = database.recitationPassageDao()
+        val recitationSegmentDao = database.recitationSegmentDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
         val memoryDao = database.learningMemoryDao()
@@ -178,6 +182,8 @@ class MainActivity : ComponentActivity() {
             }
             val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
             val languageItems by languageItemDao.observeAll().collectAsState(initial = emptyList())
+            val recitationPassages by recitationPassageDao.observeAll().collectAsState(initial = emptyList())
+            val recitationSegments by recitationSegmentDao.observeAll().collectAsState(initial = emptyList())
             val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
             val sixWeekGoals by sixWeekGoalDao.observeAll().collectAsState(initial = emptyList())
@@ -207,6 +213,8 @@ class MainActivity : ComponentActivity() {
                     },
                     words = words,
                     languageItems = languageItems,
+                    recitationPassages = recitationPassages,
+                    recitationSegments = recitationSegments,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
                     sixWeekGoals = sixWeekGoals,
@@ -431,6 +439,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onAddRecitation = { title, source, original ->
+                        lifecycleScope.launch {
+                            val passageId = recitationPassageDao.insert(RecitationPassageEntity(title = title, sourceLabel = source, originalText = original))
+                            val rows = original.lines().map { it.trim() }.filter { it.isNotBlank() }
+                            recitationSegmentDao.insertAll(rows.mapIndexed { index, line -> RecitationSegmentEntity(passageId = passageId, position = index, content = line) })
+                        }
+                    },
+                    onPracticeRecitation = { segment, state ->
+                        lifecycleScope.launch {
+                            recitationSegmentDao.update(segment.copy(state = state, attempts = segment.attempts + 1, lastPracticedAtMillis = System.currentTimeMillis()))
+                        }
+                    },
                     onAddLanguageItem = { kind, expression, meaning, context ->
                         lifecycleScope.launch {
                             languageItemDao.insert(LanguageItemEntity(kind = kind, expression = expression, meaning = meaning, context = context, dueAtMillis = System.currentTimeMillis()))
@@ -585,6 +605,8 @@ private fun NexusApp(
     onSaveExamDate: (Long) -> Unit,
     words: List<VocabularyEntity>,
     languageItems: List<LanguageItemEntity>,
+    recitationPassages: List<RecitationPassageEntity>,
+    recitationSegments: List<RecitationSegmentEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
@@ -606,6 +628,8 @@ private fun NexusApp(
     onAddWord: (String, String) -> Unit,
     onAddLanguageItem: (String, String, String, String) -> Unit,
     onReviewLanguageItem: (LanguageItemEntity, Int) -> Unit,
+    onAddRecitation: (String, String, String) -> Unit,
+    onPracticeRecitation: (RecitationSegmentEntity, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
     onAddMistake: (String, String, String, String, String) -> Unit,
@@ -700,6 +724,12 @@ private fun NexusApp(
                     onPickUserAvatar = onPickUserAvatar,
                     onPickAgentAvatar = onPickAgentAvatar,
                     onClearChat = onClearAgentChat
+                )
+                Page.RECITATION -> RecitationScreen(
+                    passages = recitationPassages,
+                    segments = recitationSegments,
+                    onAdd = onAddRecitation,
+                    onPractice = onPracticeRecitation
                 )
                 Page.LANGUAGE -> EnglishPracticeScreen(
                     items = languageItems,
