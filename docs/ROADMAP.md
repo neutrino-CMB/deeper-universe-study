@@ -10,6 +10,7 @@ Last updated: 2026-12-06
 4. AI assistance is opt-in and must not silently change the student's plan or records.
 
 ## M0 — Android foundation
+
 - [x] Native Kotlin / Jetpack Compose application
 - [x] Room persistence for core learning records
 - [x] Home dashboard and bottom navigation
@@ -17,37 +18,42 @@ Last updated: 2026-12-06
 - [ ] Install and smoke-test on the target device, including HarmonyOS compatibility
 
 ## M1 — Planning and execution (highest priority)
-- [x] Create tasks with date and start time
-- [x] Persist estimated duration when creating a task
-- [x] Daily completion progress
-- [x] WorkManager task reminders and completion cancellation
-- [x] Chinese seven-day weekly planner with previous / next week navigation
-- [x] Weekly task count, completion ratio, and estimated study time
-- [x] Edit task title, subject, estimated duration, date, and time\n- [x] Delete tasks with confirmation\n- [x] Quick reschedule by one day\n- [ ] Duplicate and reorder tasks
-- [x] Explicit task states: planned, in progress, partial, postponed, completed
-- [x] Start / pause / finish controls and persistent actual time tracking
+
+- [x] Create tasks with date, start time, and estimated duration
+- [x] Daily completion progress and WorkManager reminders
+- [x] Chinese Monday-to-Sunday weekly planner with week navigation
+- [x] Edit and delete tasks with confirmation
+- [x] Quick reschedule by one day and reminder refresh/cancellation
+- [x] Explicit states: planned, in progress, partial, postponed, completed
+- [x] Persistent start / pause / resume / finish study timer
 - [x] Daily and weekly planned-versus-actual time summaries
-- [x] Overdue task indicators and explicit deferred / partial states
-- [x] Detect overlapping task time windows and flag conflicts\n- [ ] Available-time checks and workload capacity limits
+- [x] Overdue task indicators and unfinished-task visibility
+- [x] Detect overlapping task time windows
+- [x] Daily reflection with locally persisted notes
+- [x] Weekly review with planned/actual summary and persisted reflection
+- [ ] Duplicate and reorder tasks
+- [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
 - [ ] Weekly goals and subject-level workload view
-- [x] Daily reflection based on planned vs actual work and unfinished tasks
-- [ ] Weekly review based on planned vs actual work
 - [ ] Configurable reminder lead time, quiet hours, and recurring tasks
+- [ ] Target-device validation, including migration and reminder behavior
 
 ## M2 — English learning system
+
 - [x] Personal English workflow and corpus-aware phrase specification
+- [x] Daily recall planner with configurable targets (defaults: 30 words, 20 chunks, 5 reading sentences, 3 writing sentences)
 - [ ] Vocabulary list import and book-round tracking
 - [ ] Separate spaced review and whole-list round progress
-- [ ] Daily active recall: 30 words, 20 chunks, 5 reading sentences, 3 writing sentences
-- [ ] Separate recognition, meaning recall, spelling, and productive recall
+- [ ] Persisted language capture inbox with source provenance and confirmation state
 - [ ] Chunks, reading sentences, and writing sentence records with source provenance
-- [ ] Paper-note photo capture, OCR, correction, and confirmation inbox
+- [ ] Daily active recall UI: recognition, meaning recall, spelling, and productive recall
 - [ ] Weekly question-type training logs
 - [ ] Listening practice and listening phrase recognition
+- [ ] Paper-note photo capture, OCR, correction, and confirmation inbox
 - [ ] AI-assisted phrase extraction with evidence, frequency, dispersion, and skill tags
 
 ## M3 — Subject workspaces
+
 - [ ] Mathematics: error taxonomy, knowledge-point links, solution method, and variant practice
 - [ ] Physics: model selection, diagram / force analysis, derivation, and condition checks
 - [ ] Chemistry: reaction conditions, experiment records, phenomenon-to-conclusion reasoning
@@ -55,13 +61,16 @@ Last updated: 2026-12-06
 - [ ] Chinese and other subjects: reading evidence, response structures, and subject-specific recall
 
 ## M4 — AI and personalization
+
 - [x] Provider catalog and encrypted local API-key storage
+- [x] User-confirmed minimal provider connection test
 - [ ] Full provider adapters and streaming chat
 - [ ] Student-approved plan suggestions and rescheduling
 - [ ] AI analysis with source evidence and editable drafts
 - [ ] Opt-in and minimal learning-context sharing
 
 ## M5 — Reliability and release
+
 - [ ] Export / import and backup
 - [ ] Reminder reliability testing across reboot, Doze, and OEM power management
 - [ ] Accessibility, privacy, and performance pass
