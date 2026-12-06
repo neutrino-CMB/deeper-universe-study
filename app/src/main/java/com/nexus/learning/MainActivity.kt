@@ -1391,7 +1391,10 @@ private fun PlanScreen(
         val weekKey = dayKey(startMillis)
         val saved = weeklyReviews.firstOrNull { it.weekStartKey == weekKey }
         val weekSessionMillis = studySessions
-            .filter { it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis }
+            .filter {
+                it.id != activeSession?.id &&
+                    it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis
+            }
             .sumOf { it.accumulatedMillis } +
             (activeSession?.takeIf { it.createdAtMillis >= startMillis && it.createdAtMillis < endMillis }
                 ?.let { sessionElapsed(it) } ?: 0L)
