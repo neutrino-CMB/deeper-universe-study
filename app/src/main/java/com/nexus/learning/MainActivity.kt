@@ -37,6 +37,7 @@ import com.nexus.learning.data.local.MistakeEntity
 import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.StudySessionEntity
+import com.nexus.learning.data.local.DailyReviewEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
         val database = NexusDatabase.getInstance(applicationContext)
         val taskDao = database.studyTaskDao()
         val sessionDao = database.studySessionDao()
+        val dailyReviewDao = database.dailyReviewDao()
         val vocabularyDao = database.vocabularyDao()
         val reviewLogDao = database.vocabularyReviewLogDao()
         val mistakeDao = database.mistakeDao()
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
             val activeSession by sessionDao.observeActive().collectAsState(initial = null)
             val studySessions by sessionDao.observeAll().collectAsState(initial = emptyList())
+            val dailyReviews by dailyReviewDao.observeAll().collectAsState(initial = emptyList())
             var savedProviderIds by remember {
                 mutableStateOf(ProviderCatalog.presets.filter { credentialVault.hasCredential(it.id) }.map { it.id }.toSet())
             }
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
                     tasks = tasks,
                     activeSession = activeSession,
                     studySessions = studySessions,
+                    dailyReviews = dailyReviews,
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
@@ -183,6 +187,17 @@ class MainActivity : ComponentActivity() {
                             val now = System.currentTimeMillis()
                             val elapsed = session.startedAtMillis?.let { (now - it).coerceAtLeast(0L) } ?: 0L
                             sessionDao.update(session.copy(startedAtMillis = null, accumulatedMillis = session.accumulatedMillis + elapsed, isPaused = false, endedAtMillis = now))
+                        }
+                    },
+                    onSaveDailyReview = { dateKey, wins, blockers, nextStep ->
+                        lifecycleScope.launch {
+                            dailyReviewDao.upsert(DailyReviewEntity(
+                                dateKey = dateKey,
+                                wins = wins,
+                                blockers = blockers,
+                                nextStep = nextStep,
+                                updatedAtMillis = System.currentTimeMillis()
+                            ))
                         }
                     },
                     onAddTask = { title, subject, scheduledAtMillis, durationMinutes ->
@@ -313,6 +328,7 @@ private fun NexusApp(
     tasks: List<StudyTaskEntity>,
     activeSession: StudySessionEntity?,
     studySessions: List<StudySessionEntity>,
+    dailyReviews: List<DailyReviewEntity>,
     words: List<VocabularyEntity>,
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
@@ -323,6 +339,7 @@ private fun NexusApp(
     onPauseSession: (StudySessionEntity) -> Unit,
     onResumeSession: (StudySessionEntity) -> Unit,
     onFinishSession: (StudySessionEntity) -> Unit,
+    onSaveDailyReview: (String, String, String, String) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -363,6 +380,7 @@ private fun NexusApp(
                     tasks = tasks,
                     activeSession = activeSession,
                     studySessions = studySessions,
+                    dailyReviews = dailyReviews,
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -955,6 +973,7 @@ private fun PlanScreen(
     tasks: List<StudyTaskEntity>,
     activeSession: StudySessionEntity?,
     studySessions: List<StudySessionEntity>,
+    dailyReviews: List<DailyReviewEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -962,12 +981,14 @@ private fun PlanScreen(
     onPauseSession: (StudySessionEntity) -> Unit,
     onResumeSession: (StudySessionEntity) -> Unit,
     onFinishSession: (StudySessionEntity) -> Unit,
+    onSaveDailyReview: (String, String, String, String) -> Unit,
     onGoHome: () -> Unit
 ) {
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
+    var reviewDateKey by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activeSession?.id, activeSession?.isPaused) {
@@ -1123,7 +1144,13 @@ private fun PlanScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(dayLabel, color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("${dayTasks.count { it.isCompleted }}/${dayTasks.size} 完成", color = Muted, fontSize = 10.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${dayTasks.count { it.isCompleted || it.status == "COMPLETED" }}/${dayTasks.size} 完成", color = Muted, fontSize = 10.sp)
+                                TextButton(onClick = { reviewDateKey = dayKey(dayStart) },
+                                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) {
+                                    Text(if (dailyReviews.any { it.dateKey == dayKey(dayStart) }) "查看复盘" else "复盘", color = Ice, fontSize = 9.sp)
+                                }
+                            }
                         }
                         Text(
                             "计划 ${dayPlannedMinutes} 分钟  ·  实际 ${dayActualMinutes} 分钟",
@@ -1269,6 +1296,70 @@ private fun PlanScreen(
             }
         )
     }
+    reviewDateKey?.let { key ->
+        val review = dailyReviews.firstOrNull { it.dateKey == key }
+        val reviewDayTasks = tasks.filter { dayKey(it.scheduledAtMillis) == key }
+        val reviewDaySessions = studySessions.filter { dayKey(it.createdAtMillis) == key }
+        val reviewActualMinutes = reviewDaySessions.sumOf { it.accumulatedMillis } / 60_000L
+        val reviewCompleted = reviewDayTasks.count { it.isCompleted || it.status == "COMPLETED" }
+        val reviewPartial = reviewDayTasks.count { it.status == "PARTIAL" }
+        val reviewDeferred = reviewDayTasks.count { it.status == "DEFERRED" }
+        var wins by rememberSaveable(key) { mutableStateOf(review?.wins.orEmpty()) }
+        var blockers by rememberSaveable(key) { mutableStateOf(review?.blockers.orEmpty()) }
+        var nextStep by rememberSaveable(key) { mutableStateOf(review?.nextStep.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { reviewDateKey = null },
+            containerColor = Panel,
+            title = { Text("${key} · 每日复盘", color = Ink) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text(
+                        "任务 ${reviewCompleted}/${reviewDayTasks.size} 完成 · 部分完成 ${reviewPartial} · 已延期 ${reviewDeferred}",
+                        color = Ice, fontSize = 11.sp
+                    )
+                    Text("实际学习 ${reviewActualMinutes} 分钟 · 预计 ${reviewDayTasks.sumOf { it.durationMinutes }} 分钟",
+                        color = Mint, fontSize = 11.sp)
+                    val unfinished = reviewDayTasks.filter { !it.isCompleted && it.status != "COMPLETED" }
+                    if (unfinished.isNotEmpty()) {
+                        Text("尚未完成", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        unfinished.forEach { Text("• ${it.title}", color = Muted, fontSize = 10.sp) }
+                    }
+                    Divider(color = Color(0xFF293B50))
+                    Text("今天哪些安排有效？", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = wins, onValueChange = { wins = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
+                        placeholder = { Text("例如：先做阅读再整理词块，效率更好") }
+                    )
+                    Text("卡在哪里？", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = blockers, onValueChange = { blockers = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
+                        placeholder = { Text("记录具体阻碍，不必给自己打分") }
+                    )
+                    Text("明天准备怎样调整？", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = nextStep, onValueChange = { nextStep = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
+                        placeholder = { Text("把未完成任务拆小、调整时间或减少冲突") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveDailyReview(key, wins.trim(), blockers.trim(), nextStep.trim())
+                    reviewDateKey = null
+                }) { Text("保存复盘", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { reviewDateKey = null }) { Text("关闭", color = Muted) }
+            }
+        )
+    }
+
     statusTask?.let { task ->
         val choices = listOf(
             "PLANNED" to "待开始",
