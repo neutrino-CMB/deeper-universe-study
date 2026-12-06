@@ -24,11 +24,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.nexus.learning.data.local.NexusDatabase
 import com.nexus.learning.data.local.StudyTaskEntity
+import com.nexus.learning.data.local.VocabularyEntity
+import com.nexus.learning.data.local.VocabularyReviewLogEntity
+import com.nexus.learning.domain.vocabulary.ReviewGrade
+import com.nexus.learning.domain.vocabulary.ReviewSchedule
+import com.nexus.learning.domain.vocabulary.SpacedRepetition
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.time.Instant
 
 private val Space = Color(0xFF080F1D)
 private val Panel = Color(0xFF111E30)
@@ -46,13 +52,18 @@ private enum class Page(val label: String, val glyph: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val taskDao = NexusDatabase.getInstance(applicationContext).studyTaskDao()
+        val database = NexusDatabase.getInstance(applicationContext)
+        val taskDao = database.studyTaskDao()
+        val vocabularyDao = database.vocabularyDao()
+        val reviewLogDao = database.vocabularyReviewLogDao()
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
+            val words by vocabularyDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
+                    words = words,
                     onToggleTask = { task ->
                         val now = System.currentTimeMillis()
                         lifecycleScope.launch {
@@ -81,6 +92,54 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         }
+                    },
+                    onAddWord = { term, meaning ->
+                        lifecycleScope.launch {
+                            vocabularyDao.insert(
+                                VocabularyEntity(
+                                    term = term,
+                                    meaning = meaning,
+                                    dueAtMillis = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                    },
+                    onReviewWord = { word, quality ->
+                        lifecycleScope.launch {
+                            val reviewedAt = Instant.now()
+                            val previousInterval = word.intervalDays
+                            val next = SpacedRepetition.next(
+                                current = ReviewSchedule(
+                                    repetitions = word.repetitions,
+                                    easeFactor = word.easeFactor,
+                                    intervalDays = word.intervalDays,
+                                    dueAt = Instant.ofEpochMilli(word.dueAtMillis)
+                                ),
+                                grade = ReviewGrade(quality),
+                                reviewedAt = reviewedAt
+                            )
+                            val reviewedAtMillis = reviewedAt.toEpochMilli()
+                            vocabularyDao.update(
+                                word.copy(
+                                    repetitions = next.repetitions,
+                                    easeFactor = next.easeFactor,
+                                    intervalDays = next.intervalDays,
+                                    dueAtMillis = next.dueAt.toEpochMilli(),
+                                    lastReviewedAtMillis = reviewedAtMillis,
+                                    updatedAtMillis = reviewedAtMillis
+                                )
+                            )
+                            reviewLogDao.insert(
+                                VocabularyReviewLogEntity(
+                                    vocabularyId = word.id,
+                                    reviewedAtMillis = reviewedAtMillis,
+                                    grade = quality,
+                                    previousIntervalDays = previousInterval,
+                                    nextIntervalDays = next.intervalDays,
+                                    nextDueAtMillis = next.dueAt.toEpochMilli()
+                                )
+                            )
+                        }
                     }
                 )
             }
@@ -91,8 +150,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NexusApp(
     tasks: List<StudyTaskEntity>,
+    words: List<VocabularyEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
-    onAddTask: (String, String, Int, Int) -> Unit
+    onAddTask: (String, String, Int, Int) -> Unit,
+    onAddWord: (String, String) -> Unit,
+    onReviewWord: (VocabularyEntity, Int) -> Unit
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     Column(Modifier.fillMaxSize().background(Space)) {
@@ -105,7 +167,11 @@ private fun NexusApp(
                     onNavigate = { page = it }
                 )
                 Page.PLAN -> SimplePage("WEEKLY PLAN", "把一周的目标，拆成今天可以完成的动作。", "任务已经开始保存在本地数据库。完整周计划编辑器正在开发。")
-                Page.WORDS -> SimplePage("VOCABULARY", "记住的不只是词义，还有真正能调用的语言。", "单词、释义、复习日期和复习记录的数据表已经建立，卡片与练习界面接下来接入。")
+                Page.WORDS -> VocabularyScreen(
+                    words = words,
+                    onAddWord = onAddWord,
+                    onReviewWord = onReviewWord
+                )
                 Page.MISTAKES -> SimplePage("MISTAKE LAB", "每一道错题，都应该留下下一次进步的线索。", "错题内容、答案、分析、知识点标签和图片引用的数据表已经建立。")
                 Page.MEMORY -> SimplePage("LEARNING MEMORY", "让学习经历沉淀下来，而不是每次从零开始。", "个人学习记忆的数据表已经建立，后续会加入可检索与编辑界面。")
             }
@@ -298,6 +364,132 @@ private fun TaskRow(task: StudyTaskEntity, onToggle: () -> Unit) {
             Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
         }
+    }
+}
+
+
+@Composable
+private fun VocabularyScreen(
+    words: List<VocabularyEntity>,
+    onAddWord: (String, String) -> Unit,
+    onReviewWord: (VocabularyEntity, Int) -> Unit
+) {
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var newTerm by rememberSaveable { mutableStateOf("") }
+    var newMeaning by rememberSaveable { mutableStateOf("") }
+    val now = System.currentTimeMillis()
+    val dueCount = words.count { it.dueAtMillis <= now }
+    val orderedWords = words.sortedBy { it.dueAtMillis }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("VOCABULARY SYSTEM", color = Muted, fontSize = 9.sp)
+            }
+            Text("＋ Add word", color = Ice, fontSize = 11.sp,
+                modifier = Modifier.clickable { showAddDialog = true })
+        }
+        Text("Build lasting recall.", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("DUE FOR REVIEW", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("$dueCount", color = Ice, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Words in your library", color = Muted, fontSize = 11.sp)
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            if (orderedWords.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "这里还没有单词。把今天遇到的第一个生词收进来，NEXUS 会为它安排复习间隔。",
+                            Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
+                        )
+                    }
+                }
+            } else {
+                items(orderedWords, key = { it.id }) { word ->
+                    val isDue = word.dueAtMillis <= now
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(word.term, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(word.meaning, color = Muted, fontSize = 13.sp)
+                            Text(
+                                if (isDue) "到期复习 · 第 ${word.repetitions + 1} 次"
+                                else "下次复习 · " + SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                                    .format(Date(word.dueAtMillis)),
+                                color = if (isDue) Ice else Muted, fontSize = 10.sp
+                            )
+                            if (isDue) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    TextButton(onClick = { onReviewWord(word, 1) }) {
+                                        Text("忘记了", color = Muted, fontSize = 11.sp)
+                                    }
+                                    TextButton(onClick = { onReviewWord(word, 3) }) {
+                                        Text("有点印象", color = Ice, fontSize = 11.sp)
+                                    }
+                                    TextButton(onClick = { onReviewWord(word, 5) }) {
+                                        Text("很熟", color = Mint, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = Panel,
+            title = { Text("添加单词", color = Ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTerm,
+                        onValueChange = { newTerm = it },
+                        label = { Text("English word") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newMeaning,
+                        onValueChange = { newMeaning = it },
+                        label = { Text("中文释义") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTerm.isNotBlank() && newMeaning.isNotBlank(),
+                    onClick = {
+                        onAddWord(newTerm.trim(), newMeaning.trim())
+                        newTerm = ""
+                        newMeaning = ""
+                        showAddDialog = false
+                    }
+                ) { Text("保存", color = Ice) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("取消", color = Muted) }
+            }
+        )
     }
 }
 
