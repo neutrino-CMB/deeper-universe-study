@@ -120,3 +120,10 @@ Implemented on `feat/chinese-weekly-planner` (PR #4):
 - GitHub Actions run #47651165723 succeeded for commit `9ac7407b0d410d69a6095a38971e19918afa5af5`.
 - Unit tests, Debug APK build, and APK artifact upload all succeeded.
 - Device installation, Room migration on an existing installation, and HarmonyOS runtime behavior remain unverified.
+
+
+## Six-week goal data foundation — 2026-12-06
+
+- Room schema version 10 adds `six_week_goals` with subject, module, target, baseline, weak points, priority, six-week date range, next review timestamp, last review timestamp, and review note.
+- Migration 9 → 10 is additive and preserves existing study records.
+- This is a data foundation only: goal-entry UI, review-result workflow, daily review digest notifications, printable mistake-paper generation, and periodic retest scheduling remain to be implemented and validated.
