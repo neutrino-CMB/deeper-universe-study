@@ -1104,7 +1104,7 @@ private fun ProviderConfigCard(
             title = { Text("Test ${preset.displayName} connection?", color = Ink) },
             text = {
                 Text(
-                    "NEXUS 会向该服务商发送一条固定的短测试消息，不会发送你的学习计划、单词或错题。测试可能消耗少量 API 额度。继续吗？",
+                    "NEXUS 会向配置的接口发送一条固定短测试消息，不会发送你的学习计划、单词或错题。若使用自定义代理，请求和 API Key 会经过该代理。测试可能消耗少量 API 额度。继续吗？",
                     color = Muted
                 )
             },
