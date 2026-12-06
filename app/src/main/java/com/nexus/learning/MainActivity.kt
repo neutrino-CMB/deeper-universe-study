@@ -534,7 +534,6 @@ private fun NexusApp(
                     agentAvatarEmoji = agentAvatarEmoji,
                     providers = ProviderCatalog.presets.filter { it.id in savedProviderIds },
                     selectedProviderId = selectedProviderId,
-                    isSending = false,
                     onSelectProvider = onSelectChatProvider,
                     onSend = onSendAgentMessage,
                     onOpenProviderSettings = { showProviderSettings = true },
