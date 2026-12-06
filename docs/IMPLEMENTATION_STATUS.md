@@ -87,3 +87,13 @@ Implemented on `feat/chinese-weekly-planner`:
 - Finished sessions retain actual elapsed duration for later daily / weekly planned-versus-actual review.
 
 Validation is pending in GitHub Actions. Device-level background / process-death testing remains outstanding.
+
+
+## Task lifecycle and daily execution review — 2026-12-06
+
+- Room schema version 3 adds a persisted task status field; migration 2 → 3 preserves existing tasks and maps previously completed tasks to `COMPLETED`.
+- Tasks can be explicitly classified as planned, in progress, partially completed, deferred, or completed.
+- Starting a study session automatically marks its task as in progress.
+- Weekly planner summarizes in-progress, partial, deferred, and overdue tasks; each task displays its current state.
+- Overdue is derived from scheduled time plus estimated duration and excludes completed/deferred tasks; it is not stored as a permanent state.
+- Latest validation is pending in GitHub Actions; device migration and lifecycle testing remain required.
