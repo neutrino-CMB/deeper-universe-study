@@ -289,7 +289,12 @@ private fun EmojiPicker(selected: String, onSelect: (String) -> Unit) {
 private fun AvatarView(path: String, emoji: String, size: Int) {
     val bitmap = remember(path) {
         if (path.isBlank()) null else runCatching {
-            BitmapFactory.decodeFile(path)?.asImageBitmap()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 384 || bounds.outHeight / sample > 384) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(path, options)?.asImageBitmap()
         }.getOrNull()
     }
     Box(
