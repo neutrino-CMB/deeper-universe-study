@@ -691,9 +691,13 @@ private fun NexusApp(
                     weeklyReviews = weeklyReviews,
                     sixWeekGoals = sixWeekGoals,
                     words = words,
+                    languageItems = languageItems,
+                    recitationSegments = recitationSegments,
                     mistakes = mistakes,
                     onOpenGoals = { page = Page.GOALS },
                     onOpenWords = { page = Page.WORDS },
+                    onOpenLanguage = { page = Page.LANGUAGE },
+                    onOpenRecitation = { page = Page.RECITATION },
                     onOpenMistakes = { page = Page.MISTAKES },
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
@@ -1485,9 +1489,13 @@ private fun PlanScreen(
     weeklyReviews: List<WeeklyReviewEntity>,
     sixWeekGoals: List<SixWeekGoalEntity>,
     words: List<VocabularyEntity>,
+    languageItems: List<LanguageItemEntity>,
+    recitationSegments: List<RecitationSegmentEntity>,
     mistakes: List<MistakeEntity>,
     onOpenGoals: () -> Unit,
     onOpenWords: () -> Unit,
+    onOpenLanguage: () -> Unit,
+    onOpenRecitation: () -> Unit,
     onOpenMistakes: () -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
@@ -1584,6 +1592,10 @@ private fun PlanScreen(
         )
     }
     val dueWords = remember(words, clockNow) { words.count { it.dueAtMillis <= clockNow } }
+    val dueLanguageItems = remember(languageItems, clockNow) { languageItems.count { it.dueAtMillis <= clockNow } }
+    val dueRecitationSegments = remember(recitationSegments, clockNow) {
+        recitationSegments.count { it.state != "MASTERED" && (it.lastPracticedAtMillis == null || clockNow - it.lastPracticedAtMillis >= 86_400_000L) }
+    }
     val dueMistakes = remember(mistakes, clockNow) {
         mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= clockNow }
     }
@@ -1602,7 +1614,7 @@ private fun PlanScreen(
             }
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
         }
-        if (dueReviewGoals.isNotEmpty() || dueWords > 0 || dueMistakes > 0) {
+        if (dueReviewGoals.isNotEmpty() || dueWords > 0 || dueLanguageItems > 0 || dueRecitationSegments > 0 || dueMistakes > 0) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF30283A)),
                 shape = RoundedCornerShape(15.dp),
@@ -1628,6 +1640,21 @@ private fun PlanScreen(
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("单词到期 · $dueWords 个", color = Ink, fontSize = 11.sp)
                             TextButton(onClick = onOpenWords) { Text("去抽查 ›", color = Ice, fontSize = 10.sp) }
+                        }
+                    }
+
+                    if (dueLanguageItems > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("英语抽查 · $dueLanguageItems 条", color = Ink, fontSize = 11.sp)
+                            TextButton(onClick = onOpenLanguage) { Text("去抽查 ›", color = Ice, fontSize = 10.sp) }
+                        }
+                    }
+                    if (dueRecitationSegments > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("古诗文背诵 · $dueRecitationSegments 个意群", color = Ink, fontSize = 11.sp)
+                            TextButton(onClick = onOpenRecitation) { Text("去抽查 ›", color = Ice, fontSize = 10.sp) }
                         }
                     }
                     if (dueMistakes > 0) {
