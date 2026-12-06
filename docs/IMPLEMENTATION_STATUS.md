@@ -43,3 +43,20 @@
 - Run #27 succeeded with the date/time scheduler and Plan screen (commit `5bace1b`).
 - Provider settings / connection-test UI and current CI deduplication are newer; final CI verification is pending.
 - HarmonyOS device install and runtime compatibility are not yet tested.
+
+
+## Planning UI update — 2026-12-06
+
+Implemented on branch `feat/chinese-weekly-planner` (PR #4):
+- Main navigation labels and primary learning screens localized to Simplified Chinese.
+- Plan screen now displays a Monday-to-Sunday week with previous / next week navigation.
+- Weekly summary displays task count, completed count, completion progress, and summed estimated duration.
+- New task dialog accepts estimated duration in minutes and persists it to the existing `durationMinutes` field.
+
+Still not implemented:
+- Task editing / deletion / duplication and rescheduling.
+- In-progress / partial / postponed states and actual time tracking.
+- Conflict detection, evening review, and weekly review.
+- Target-device runtime validation.
+
+The weekly view is a first functional planning slice, not completion of the full planning system.
