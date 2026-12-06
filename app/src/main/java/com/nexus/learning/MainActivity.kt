@@ -44,6 +44,7 @@ import com.nexus.learning.data.local.ChatMessageEntity
 import com.nexus.learning.data.local.VocabularyEntity
 import com.nexus.learning.data.local.VocabularyReviewLogEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
+import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
         val examProfileStore = ExamProfileStore(applicationContext)
         val chatDao = database.chatMessageDao()
         val sixWeekGoalDao = database.sixWeekGoalDao()
+        val goalProgressLogDao = database.goalProgressLogDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         val notificationPermissionLauncher = registerForActivityResult(
@@ -159,6 +161,7 @@ class MainActivity : ComponentActivity() {
             val mistakes by mistakeDao.observeAll().collectAsState(initial = emptyList())
             val memoryEntries by memoryDao.observeAll().collectAsState(initial = emptyList())
             val sixWeekGoals by sixWeekGoalDao.observeAll().collectAsState(initial = emptyList())
+            val goalProgressLogs by goalProgressLogDao.observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -183,12 +186,14 @@ class MainActivity : ComponentActivity() {
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
                     sixWeekGoals = sixWeekGoals,
-                    onAddSixWeekGoal = { subject, module, target, baseline, weakPoints, priority ->
+                    goalProgressLogs = goalProgressLogs,
+                    onAddSixWeekGoal = { subject, module, target, baseline, weakPoints, priority, unit, totalTarget, weeklyTarget ->
                         lifecycleScope.launch {
                             val now = System.currentTimeMillis()
                             sixWeekGoalDao.insert(SixWeekGoalEntity(
                                 subject = subject, module = module, target = target,
                                 baseline = baseline, weakPoints = weakPoints, priority = priority,
+                                progressUnit = unit, totalTargetCount = totalTarget, weeklyTargetCount = weeklyTarget,
                                 startAtMillis = now,
                                 endAtMillis = now + 42L * 24L * 60L * 60L * 1000L,
                                 nextReviewAtMillis = now + 24L * 60L * 60L * 1000L
@@ -198,6 +203,11 @@ class MainActivity : ComponentActivity() {
                     onUpdateSixWeekGoal = { goal ->
                         lifecycleScope.launch {
                             sixWeekGoalDao.update(goal.copy(updatedAtMillis = System.currentTimeMillis()))
+                        }
+                    },
+                    onAddGoalProgress = { goalId, amount, note ->
+                        lifecycleScope.launch {
+                            goalProgressLogDao.insert(GoalProgressLogEntity(goalId = goalId, amount = amount, note = note))
                         }
                     },
                     onToggleTask = { task ->
@@ -523,7 +533,9 @@ private fun NexusApp(
     onUpdateMistake: (MistakeEntity) -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     sixWeekGoals: List<SixWeekGoalEntity>,
-    onAddSixWeekGoal: (String, String, String, String, String, String) -> Unit,
+    goalProgressLogs: List<GoalProgressLogEntity>,
+    onAddSixWeekGoal: (String, String, String, String, String, String, String, Int, Int) -> Unit,
+    onAddGoalProgress: (Long, Int, String) -> Unit,
     onUpdateSixWeekGoal: (SixWeekGoalEntity) -> Unit,
     savedProviderIds: Set<String>,
     providerModelIds: Map<String, String>,
@@ -614,7 +626,9 @@ private fun NexusApp(
                 )
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
+                    progressLogs = goalProgressLogs,
                     onAddGoal = onAddSixWeekGoal,
+                    onAddProgress = onAddGoalProgress,
                     onUpdateGoal = onUpdateSixWeekGoal
                 )
             }
