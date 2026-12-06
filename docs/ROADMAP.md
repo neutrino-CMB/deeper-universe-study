@@ -31,7 +31,8 @@ Last updated: 2026-12-06
 - [x] Detect overlapping task time windows and flag conflicts\n- [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
 - [ ] Weekly goals and subject-level workload view
-- [ ] Evening review and weekly review based on planned vs actual work
+- [x] Daily reflection based on planned vs actual work and unfinished tasks
+- [ ] Weekly review based on planned vs actual work
 - [ ] Configurable reminder lead time, quiet hours, and recurring tasks
 
 ## M2 — English learning system
