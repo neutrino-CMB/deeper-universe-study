@@ -89,7 +89,9 @@ data class VocabularyEntity(
     val dueAtMillis: Long = System.currentTimeMillis(),
     val lastReviewedAtMillis: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "1") val bookRound: Int = 1,
+    val lastRoundSeenAtMillis: Long? = null
 )
 
 @Entity(tableName = "mistakes")
@@ -269,7 +271,7 @@ interface VocabularyReviewLogDao {
         DailyReviewEntity::class,
         WeeklyReviewEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -339,6 +341,13 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE vocabulary ADD COLUMN bookRound INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE vocabulary ADD COLUMN lastRoundSeenAtMillis INTEGER")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -348,7 +357,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }
