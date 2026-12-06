@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             val updatedTask = task.copy(updatedAtMillis = System.currentTimeMillis())
                             taskDao.update(updatedTask)
-                            if (updatedTask.isCompleted) reminderScheduler.cancel(updatedTask.id)
+                            if (updatedTask.isCompleted || updatedTask.status == "DEFERRED") reminderScheduler.cancel(updatedTask.id)
                             else reminderScheduler.schedule(updatedTask.id, updatedTask.title, updatedTask.subject, updatedTask.scheduledAtMillis)
                         }
                     },
@@ -1006,7 +1006,7 @@ private fun PlanScreen(
             task.scheduledAtMillis + task.durationMinutes.coerceAtLeast(1) * 60_000L < System.currentTimeMillis()
     }
     val totalMinutes = weekTasks.sumOf { it.durationMinutes }
-    val actualMillis = studySessions.filter { session -> session.endedAtMillis?.let { it >= startMillis && it < endMillis } == true }.sumOf { it.accumulatedMillis }
+    val actualMillis = studySessions.filter { session -> session.createdAtMillis >= startMillis && session.createdAtMillis < endMillis }.sumOf { it.accumulatedMillis }
     val actualMinutes = actualMillis / 60_000L
     val conflictingTaskIds = remember(weekTasks) {
         weekTasks.filter { task ->
@@ -1109,9 +1109,9 @@ private fun PlanScreen(
                 val nextDay = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
                 val dayTasks = weekTasks.filter { it.scheduledAtMillis >= dayStart && it.scheduledAtMillis < nextDay }
                 val daySessions = studySessions.filter { session ->
-                    session.endedAtMillis?.let { it >= dayStart && it < nextDay } == true
+                    session.createdAtMillis >= dayStart && session.createdAtMillis < nextDay
                 }
-                val activeForDay = activeSession?.takeIf { session -> dayTasks.any { it.id == session.taskId } }
+                val activeForDay = activeSession?.takeIf { session -> session.createdAtMillis >= dayStart && session.createdAtMillis < nextDay }
                 val dayActualMinutes = (daySessions.sumOf { it.accumulatedMillis } +
                     (activeForDay?.let { sessionElapsed(it) } ?: 0L)) / 60_000L
                 val dayPlannedMinutes = dayTasks.sumOf { it.durationMinutes }
@@ -1314,7 +1314,7 @@ private fun PlanScreen(
             onDismissRequest = { showDeleteConfirm = null },
             containerColor = Panel,
             title = { Text("删除这项任务？", color = Ink) },
-            text = { Text("“${task.title}”将从计划中删除，此操作无法撤销。", color = Muted) },
+            text = { Text("“${task.title}”及其关联的学习时段记录将从本机删除，此操作无法撤销。", color = Muted) },
             confirmButton = {
                 TextButton(onClick = { onDelete(task); showDeleteConfirm = null }) {
                     Text("确认删除", color = Color(0xFFFF8295))
