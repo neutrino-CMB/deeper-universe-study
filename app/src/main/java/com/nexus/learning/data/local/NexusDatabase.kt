@@ -118,6 +118,15 @@ data class LanguageItemEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "chat_messages", indices = [Index(value = ["createdAtMillis"])])
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val role: String,
+    val content: String,
+    val providerId: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "mistakes")
 data class MistakeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -168,6 +177,18 @@ data class VocabularyReviewLogEntity(
     val nextDueAtMillis: Long
 )
 
+
+@Dao
+interface ChatMessageDao {
+    @Query("SELECT * FROM chat_messages ORDER BY createdAtMillis ASC, id ASC")
+    fun observeAll(): Flow<List<ChatMessageEntity>>
+
+    @Insert
+    suspend fun insert(message: ChatMessageEntity): Long
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun clear()
+}
 
 @Dao
 interface DailyReviewDao {
@@ -309,9 +330,10 @@ interface VocabularyReviewLogDao {
         StudySessionEntity::class,
         DailyReviewEntity::class,
         WeeklyReviewEntity::class,
-        LanguageItemEntity::class
+        LanguageItemEntity::class,
+        ChatMessageEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -324,6 +346,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun dailyReviewDao(): DailyReviewDao
     abstract fun weeklyReviewDao(): WeeklyReviewDao
     abstract fun languageItemDao(): LanguageItemDao
+    abstract fun chatMessageDao(): ChatMessageDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -417,6 +440,21 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS chat_messages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        role TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        providerId TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_chat_messages_createdAtMillis ON chat_messages(createdAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -426,7 +464,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
     }
 }
