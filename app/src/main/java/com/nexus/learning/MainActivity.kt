@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                     activeSession = activeSession,
                     studySessions = studySessions,
                     dailyReviews = dailyReviews,
+                    weeklyReviews = weeklyReviews,
                     words = words,
                     mistakes = mistakes,
                     memoryEntries = memoryEntries,
