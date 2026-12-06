@@ -22,6 +22,7 @@
 - Export/import and backup.
 
 ## Validation
-- A debug APK build succeeded on GitHub Actions run #5 (commit `f91dbc9`) and uploaded artifact `nexus-debug-apk`.
-- The Room-backed task/database, provider catalog, and credential-vault changes are newer and must pass a fresh CI build before being called build-verified.
+- Debug APK build #5 succeeded for the original Compose scaffold (commit `f91dbc9`).
+- GitHub Actions run #14 succeeded with the Room database and persistent task create/complete flow (commit `20a31f2`); artifact `nexus-debug-apk` was uploaded.
+- Later additions (task time picker, provider catalog, Android Keystore credential vault, and vocabulary review screen) are newer than run #14 and still need their own successful CI verification.
 - HarmonyOS device install and runtime compatibility are not yet tested.
