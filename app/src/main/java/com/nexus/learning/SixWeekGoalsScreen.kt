@@ -20,6 +20,7 @@ import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.SixWeekGoalEntity
 import com.nexus.learning.data.local.GoalSubtopicEntity
 import com.nexus.learning.data.local.SubtopicActivityEntity
+import com.nexus.learning.data.local.GoalReviewLogEntity
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -38,6 +39,8 @@ internal fun SixWeekGoalsScreen(
     progressLogs: List<GoalProgressLogEntity>,
     subtopics: List<GoalSubtopicEntity>,
     activities: List<SubtopicActivityEntity>,
+    reviewLogs: List<GoalReviewLogEntity>,
+    onRecordReview: (SixWeekGoalEntity, String, String) -> Unit,
     onAddSubtopic: (Long, String, String) -> Unit,
     onAddActivity: (Long, String, String) -> Unit,
     onToggleActivity: (SubtopicActivityEntity) -> Unit,
@@ -48,6 +51,9 @@ internal fun SixWeekGoalsScreen(
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var showSubtopicEditor by rememberSaveable { mutableStateOf(false) }
     var showActivityEditor by rememberSaveable { mutableStateOf(false) }
+    var showReviewEditor by rememberSaveable { mutableStateOf(false) }
+    var masteryLevel by rememberSaveable { mutableStateOf("模糊") }
+    var reviewNote by rememberSaveable { mutableStateOf("") }
     var selectedGoalId by rememberSaveable { mutableLongStateOf(0L) }
     var selectedSubtopicId by rememberSaveable { mutableLongStateOf(0L) }
     var subtopicTitle by rememberSaveable { mutableStateOf("") }
@@ -185,21 +191,22 @@ internal fun SixWeekGoalsScreen(
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (isDue) "需要复测" else "下次复测：${dateFormat.format(Date(goal.nextReviewAtMillis))}",
-                                    color = if (isDue) Color(0xFFFFC27A) else GoalMuted, fontSize = 10.sp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(if (isDue) "需要复测" else "下次复测：${dateFormat.format(Date(goal.nextReviewAtMillis))}",
+                                        color = if (isDue) Color(0xFFFFC27A) else GoalMuted, fontSize = 10.sp)
+                                    val latestReview = reviewLogs.filter { it.goalId == goal.id }.maxByOrNull { it.reviewedAtMillis }
+                                    if (latestReview != null) Text("最近掌握度：${latestReview.masteryLevel}", color = GoalMuted, fontSize = 9.sp)
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(onClick = { onAddProgress(goal.id, 1, "完成一次目标打卡") }) {
                                         Text("+1 ${goal.progressUnit}", color = GoalIce, fontSize = 11.sp)
                                     }
                                     TextButton(onClick = {
-                                        val reviewedAt = System.currentTimeMillis()
-                                        onUpdateGoal(goal.copy(
-                                            lastReviewedAtMillis = reviewedAt,
-                                            nextReviewAtMillis = reviewedAt + 3L * 24L * 60L * 60L * 1000L,
-                                            reviewNote = if (goal.reviewNote.isBlank()) "已完成一次复测" else goal.reviewNote + "；已完成一次复测",
-                                            updatedAtMillis = reviewedAt
-                                        ))
-                                    }) { Text("完成复测", color = GoalMint, fontSize = 10.sp) }
+                                        selectedGoalId = goal.id
+                                        masteryLevel = "模糊"
+                                        reviewNote = ""
+                                        showReviewEditor = true
+                                    }) { Text("记录复测", color = GoalMint, fontSize = 10.sp) }
                                 }
                             }
                         }
@@ -228,6 +235,56 @@ internal fun SixWeekGoalsScreen(
                 }) { Text("添加", color = GoalIce) }
             },
             dismissButton = { TextButton(onClick = { showSubtopicEditor = false }) { Text("取消", color = GoalMuted) } }
+        )
+    }
+
+
+    if (showReviewEditor) {
+        val selectedGoal = goals.firstOrNull { it.id == selectedGoalId }
+        AlertDialog(
+            onDismissRequest = { showReviewEditor = false },
+            containerColor = GoalPanel,
+            title = { Text("记录复测结果", color = GoalInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(selectedGoal?.let { "${it.subject} / ${it.module}" } ?: "学习板块", color = GoalMuted, fontSize = 11.sp)
+                    Text("这次实际掌握到了什么程度？", color = GoalInk, fontSize = 13.sp)
+                    listOf(
+                        listOf("不熟", "模糊"),
+                        listOf("掌握", "熟练")
+                    ).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { level ->
+                                FilterChip(
+                                    selected = masteryLevel == level,
+                                    onClick = { masteryLevel = level },
+                                    label = { Text(level) }
+                                )
+                            }
+                        }
+                    }
+                    val interval = when (masteryLevel) {
+                        "熟练" -> 14
+                        "掌握" -> 7
+                        "模糊" -> 3
+                        else -> 1
+                    }
+                    Text("系统将安排 $interval 天后复测", color = GoalIce, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = reviewNote,
+                        onValueChange = { reviewNote = it },
+                        label = { Text("错因 / 仍不稳的地方（可选）") },
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = selectedGoal != null, onClick = {
+                    selectedGoal?.let { onRecordReview(it, masteryLevel, reviewNote.trim()) }
+                    showReviewEditor = false
+                }) { Text("保存复测", color = GoalIce) }
+            },
+            dismissButton = { TextButton(onClick = { showReviewEditor = false }) { Text("取消", color = GoalMuted) } }
         )
     }
 
