@@ -133,6 +133,20 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onUpdateTask = { task ->
+                        lifecycleScope.launch {
+                            val updatedTask = task.copy(updatedAtMillis = System.currentTimeMillis())
+                            taskDao.update(updatedTask)
+                            if (updatedTask.isCompleted) reminderScheduler.cancel(updatedTask.id)
+                            else reminderScheduler.schedule(updatedTask.id, updatedTask.title, updatedTask.subject, updatedTask.scheduledAtMillis)
+                        }
+                    },
+                    onDeleteTask = { task ->
+                        lifecycleScope.launch {
+                            taskDao.delete(task)
+                            reminderScheduler.cancel(task.id)
+                        }
+                    },
                     onAddTask = { title, subject, scheduledAtMillis, durationMinutes ->
                         lifecycleScope.launch {
                             val taskId = taskDao.insert(
@@ -263,6 +277,8 @@ private fun NexusApp(
     mistakes: List<MistakeEntity>,
     memoryEntries: List<LearningMemoryEntity>,
     onToggleTask: (StudyTaskEntity) -> Unit,
+    onUpdateTask: (StudyTaskEntity) -> Unit,
+    onDeleteTask: (StudyTaskEntity) -> Unit,
     onAddTask: (String, String, Long, Int) -> Unit,
     onAddWord: (String, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -302,6 +318,8 @@ private fun NexusApp(
                 Page.PLAN -> PlanScreen(
                     tasks = tasks,
                     onToggle = onToggleTask,
+                    onUpdate = onUpdateTask,
+                    onDelete = onDeleteTask,
                     onGoHome = { page = Page.HOME }
                 )
                 Page.WORDS -> VocabularyScreen(
@@ -886,9 +904,13 @@ private fun dayKey(timestampMillis: Long): String =
 private fun PlanScreen(
     tasks: List<StudyTaskEntity>,
     onToggle: (StudyTaskEntity) -> Unit,
+    onUpdate: (StudyTaskEntity) -> Unit,
+    onDelete: (StudyTaskEntity) -> Unit,
     onGoHome: () -> Unit
 ) {
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
+    var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
     val weekStart = remember(weekOffset) {
         Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -982,6 +1004,18 @@ private fun PlanScreen(
                                             if (task.durationMinutes > 0) "${task.durationMinutes} 分钟" else "").filter { it.isNotBlank() }.joinToString(" · "),
                                             color = Muted, fontSize = 9.sp)
                                     }
+                                    TextButton(onClick = { editingTask = task }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                        Text("编辑", color = Ice, fontSize = 10.sp)
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            onUpdate(task.copy(
+                                                scheduledAtMillis = task.scheduledAtMillis + 24L * 60L * 60L * 1000L,
+                                                updatedAtMillis = System.currentTimeMillis()
+                                            ))
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                    ) { Text("顺延一天", color = Muted, fontSize = 9.sp) }
                                     Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle(task) },
                                         colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
                                 }
@@ -991,6 +1025,63 @@ private fun PlanScreen(
                 }
             }
         }
+    }
+
+    editingTask?.let { task ->
+        var title by remember(task.id) { mutableStateOf(task.title) }
+        var subject by remember(task.id) { mutableStateOf(task.subject) }
+        var duration by remember(task.id) { mutableStateOf(task.durationMinutes.toString()) }
+        AlertDialog(
+            onDismissRequest = { editingTask = null },
+            containerColor = Panel,
+            title = { Text("编辑学习任务", color = Ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(title, { title = it }, label = { Text("任务内容") }, singleLine = true)
+                    OutlinedTextField(subject, { subject = it }, label = { Text("科目 / 分类") }, singleLine = true)
+                    OutlinedTextField(
+                        duration, { duration = it.filter(Char::isDigit).take(3) },
+                        label = { Text("预计用时（分钟）") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    Text("如需调整日期，可使用任务旁的“顺延一天”。", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = title.isNotBlank(), onClick = {
+                    onUpdate(task.copy(
+                        title = title.trim(),
+                        subject = subject.trim(),
+                        durationMinutes = duration.toIntOrNull()?.coerceAtLeast(5) ?: task.durationMinutes
+                    ))
+                    editingTask = null
+                }) { Text("保存修改", color = Ice) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showDeleteConfirm = task; editingTask = null }) {
+                        Text("删除任务", color = Color(0xFFFF8295))
+                    }
+                    TextButton(onClick = { editingTask = null }) { Text("取消", color = Muted) }
+                }
+            }
+        )
+    }
+    showDeleteConfirm?.let { task ->
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = null },
+            containerColor = Panel,
+            title = { Text("删除这项任务？", color = Ink) },
+            text = { Text("“${task.title}”将从计划中删除，此操作无法撤销。", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = { onDelete(task); showDeleteConfirm = null }) {
+                    Text("确认删除", color = Color(0xFFFF8295))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = null }) { Text("保留", color = Muted) }
+            }
+        )
     }
 }
 
