@@ -55,6 +55,8 @@ import com.nexus.learning.ai.ProviderCatalog
 import com.nexus.learning.ai.ProviderConnectionTester
 import com.nexus.learning.ai.ProviderPreset
 import com.nexus.learning.ai.ProviderSettingsStore
+import com.nexus.learning.domain.review.GoalReviewPlanner
+import com.nexus.learning.domain.review.GoalReviewCandidate
 import com.nexus.learning.domain.vocabulary.ReviewGrade
 import com.nexus.learning.domain.vocabulary.ReviewSchedule
 import com.nexus.learning.domain.vocabulary.SpacedRepetition
@@ -624,6 +626,8 @@ private fun NexusApp(
                     studySessions = studySessions,
                     dailyReviews = dailyReviews,
                     weeklyReviews = weeklyReviews,
+                    sixWeekGoals = sixWeekGoals,
+                    onOpenGoals = { page = Page.GOALS },
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -1401,6 +1405,8 @@ private fun PlanScreen(
     studySessions: List<StudySessionEntity>,
     dailyReviews: List<DailyReviewEntity>,
     weeklyReviews: List<WeeklyReviewEntity>,
+    sixWeekGoals: List<SixWeekGoalEntity>,
+    onOpenGoals: () -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -1476,6 +1482,19 @@ private fun PlanScreen(
     }
     val dateFormat = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
     val weekLabel = "${dateFormat.format(Date(startMillis))} - ${dateFormat.format(Date(endMillis - 1))}"
+    val dueReviewGoals = remember(sixWeekGoals, clockNow) {
+        GoalReviewPlanner.dueGoals(
+            sixWeekGoals.map { goal ->
+                GoalReviewCandidate(
+                    goalId = goal.id,
+                    subject = goal.subject,
+                    module = goal.module,
+                    dueAtMillis = goal.nextReviewAtMillis
+                )
+            },
+            clockNow
+        )
+    }
 
     Column(
         Modifier.fillMaxSize()
@@ -1490,6 +1509,28 @@ private fun PlanScreen(
                 Text("STUDY TIMELINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
+        }
+        if (dueReviewGoals.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF30283A)),
+                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenGoals)
+            ) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("今日到期复测", color = Color(0xFFFFD49A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("${dueReviewGoals.size} 个板块  ›", color = Color(0xFFFFD49A), fontSize = 10.sp)
+                    }
+                    dueReviewGoals.take(4).forEach { item ->
+                        Text("• ${item.subject} / ${item.module}", color = Ink, fontSize = 11.sp, maxLines = 1)
+                    }
+                    if (dueReviewGoals.size > 4) {
+                        Text("还有 ${dueReviewGoals.size - 4} 个板块待复测", color = Muted, fontSize = 10.sp)
+                    }
+                    Text("点击进入六周目标，记录真实复测结果", color = Muted, fontSize = 9.sp)
+                }
+            }
         }
         Text("你的时间线", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
