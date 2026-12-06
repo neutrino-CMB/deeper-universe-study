@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             val updatedTask = task.copy(
                                 isCompleted = !task.isCompleted,
+                                status = if (!task.isCompleted) "COMPLETED" else "PLANNED",
                                 completedAtMillis = if (!task.isCompleted) now else null,
                                 updatedAtMillis = now
                             )
@@ -964,6 +965,7 @@ private fun PlanScreen(
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
+    var statusTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     val context = LocalContext.current
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activeSession?.id, activeSession?.isPaused) {
@@ -993,7 +995,14 @@ private fun PlanScreen(
     val endMillis = weekEnd.timeInMillis
     val weekTasks = tasks.filter { it.scheduledAtMillis >= startMillis && it.scheduledAtMillis < endMillis }
         .sortedBy { it.scheduledAtMillis }
-    val completed = weekTasks.count { it.isCompleted }
+    val completed = weekTasks.count { it.isCompleted || it.status == "COMPLETED" }
+    val inProgressCount = weekTasks.count { it.status == "IN_PROGRESS" }
+    val partialCount = weekTasks.count { it.status == "PARTIAL" }
+    val deferredCount = weekTasks.count { it.status == "DEFERRED" }
+    val overdueCount = weekTasks.count { task ->
+        !task.isCompleted && task.status !in listOf("COMPLETED", "DEFERRED") &&
+            task.scheduledAtMillis + task.durationMinutes.coerceAtLeast(1) * 60_000L < System.currentTimeMillis()
+    }
     val totalMinutes = weekTasks.sumOf { it.durationMinutes }
     val actualMillis = studySessions.filter { session -> session.endedAtMillis?.let { it >= startMillis && it < endMillis } == true }.sumOf { it.accumulatedMillis }
     val actualMinutes = actualMillis / 60_000L
@@ -1055,6 +1064,11 @@ private fun PlanScreen(
                     Text("实际学习：${actualMinutes / 60}小时${actualMinutes % 60}分钟", color = Mint, fontSize = 10.sp)
                     Text("已记录 ${studySessions.count { it.endedAtMillis != null && it.endedAtMillis >= startMillis && it.endedAtMillis < endMillis }} 段", color = Muted, fontSize = 10.sp)
                 }
+                Text(
+                    "进行中 $inProgressCount · 部分完成 $partialCount · 已延期 $deferredCount · 逾期未处理 $overdueCount",
+                    color = if (overdueCount > 0) Color(0xFFFFB0B8) else Muted,
+                    fontSize = 9.sp
+                )
             }
         }
         if (conflictingTaskIds.isNotEmpty()) {
@@ -1124,14 +1138,33 @@ private fun PlanScreen(
                                         color = if (task.id in conflictingTaskIds) Color(0xFFFFA1AA) else Ice,
                                         fontSize = 10.sp, modifier = Modifier.width(42.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(task.title, color = if (task.isCompleted) Muted else Ink,
+                                        Text(task.title, color = if (task.isCompleted || task.status == "COMPLETED") Muted else Ink,
                                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        val isOverdue = !task.isCompleted && task.status !in listOf("COMPLETED", "DEFERRED") &&
+                                            task.scheduledAtMillis + task.durationMinutes.coerceAtLeast(1) * 60_000L < System.currentTimeMillis()
+                                        val statusLabel = when {
+                                            task.isCompleted || task.status == "COMPLETED" -> "已完成"
+                                            task.status == "IN_PROGRESS" -> "进行中"
+                                            task.status == "PARTIAL" -> "部分完成"
+                                            task.status == "DEFERRED" -> "已延期"
+                                            isOverdue -> "逾期未处理"
+                                            else -> "待开始"
+                                        }
+                                        Text(statusLabel, color = when (statusLabel) {
+                                            "已完成" -> Mint
+                                            "逾期未处理" -> Color(0xFFFFA1AA)
+                                            "进行中" -> Ice
+                                            else -> Muted
+                                        }, fontSize = 9.sp)
                                         if (task.id in conflictingTaskIds) {
                                             Text("时间冲突", color = Color(0xFFFFA1AA), fontSize = 9.sp)
                                         }
                                         Text(listOf(task.subject.ifBlank { "自主学习" },
                                             if (task.durationMinutes > 0) "${task.durationMinutes} 分钟" else "").filter { it.isNotBlank() }.joinToString(" · "),
                                             color = Muted, fontSize = 9.sp)
+                                    }
+                                    TextButton(onClick = { statusTask = task }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) {
+                                        Text("状态", color = Muted, fontSize = 9.sp)
                                     }
                                     TextButton(onClick = { editingTask = task }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
                                         Text("编辑", color = Ice, fontSize = 10.sp)
@@ -1234,6 +1267,46 @@ private fun PlanScreen(
             }
         )
     }
+    statusTask?.let { task ->
+        val choices = listOf(
+            "PLANNED" to "待开始",
+            "IN_PROGRESS" to "进行中",
+            "PARTIAL" to "部分完成",
+            "DEFERRED" to "已延期",
+            "COMPLETED" to "已完成"
+        )
+        AlertDialog(
+            onDismissRequest = { statusTask = null },
+            containerColor = Panel,
+            title = { Text("更新任务状态", color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(task.title, color = Muted, fontSize = 11.sp)
+                    choices.forEach { (value, label) ->
+                        TextButton(
+                            onClick = {
+                                val done = value == "COMPLETED"
+                                onUpdate(task.copy(
+                                    status = value,
+                                    isCompleted = done,
+                                    completedAtMillis = if (done) System.currentTimeMillis() else null,
+                                    updatedAtMillis = System.currentTimeMillis()
+                                ))
+                                statusTask = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(label, color = if (task.status == value) Ice else Ink)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { statusTask = null }) { Text("关闭", color = Muted) }
+            }
+        )
+    }
+
     showDeleteConfirm?.let { task ->
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = null },
