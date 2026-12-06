@@ -426,6 +426,19 @@ private fun HomeScreen(
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp,
                 modifier = Modifier.clickable { showAddDialog = true })
         }
+        if (conflictingTaskIds.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF382637)),
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("发现时间安排冲突", color = Color(0xFFFFB0B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("${conflictingTaskIds.size} 项任务与其他任务的预计用时重叠。请编辑时间或顺延任务，避免计划排得过满。",
+                        color = Ink, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
             if (tasks.isEmpty()) {
                 item {
@@ -911,6 +924,7 @@ private fun PlanScreen(
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
+    val context = LocalContext.current
     val weekStart = remember(weekOffset) {
         Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -927,6 +941,16 @@ private fun PlanScreen(
         .sortedBy { it.scheduledAtMillis }
     val completed = weekTasks.count { it.isCompleted }
     val totalMinutes = weekTasks.sumOf { it.durationMinutes }
+    val conflictingTaskIds = remember(weekTasks) {
+        weekTasks.filter { task ->
+            val duration = task.durationMinutes.coerceAtLeast(1) * 60_000L
+            weekTasks.any { other ->
+                other.id != task.id &&
+                    other.scheduledAtMillis < task.scheduledAtMillis + duration &&
+                    other.scheduledAtMillis + other.durationMinutes.coerceAtLeast(1) * 60_000L > task.scheduledAtMillis
+            }
+        }.map { it.id }.toSet()
+    }
     val dateFormat = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
     val weekLabel = "${dateFormat.format(Date(startMillis))} - ${dateFormat.format(Date(endMillis - 1))}"
 
@@ -996,10 +1020,14 @@ private fun PlanScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(task.scheduledAtMillis)),
-                                        color = Ice, fontSize = 10.sp, modifier = Modifier.width(42.dp))
+                                        color = if (task.id in conflictingTaskIds) Color(0xFFFFA1AA) else Ice,
+                                        fontSize = 10.sp, modifier = Modifier.width(42.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(task.title, color = if (task.isCompleted) Muted else Ink,
                                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        if (task.id in conflictingTaskIds) {
+                                            Text("时间冲突", color = Color(0xFFFFA1AA), fontSize = 9.sp)
+                                        }
                                         Text(listOf(task.subject.ifBlank { "自主学习" },
                                             if (task.durationMinutes > 0) "${task.durationMinutes} 分钟" else "").filter { it.isNotBlank() }.joinToString(" · "),
                                             color = Muted, fontSize = 9.sp)
@@ -1031,6 +1059,7 @@ private fun PlanScreen(
         var title by remember(task.id) { mutableStateOf(task.title) }
         var subject by remember(task.id) { mutableStateOf(task.subject) }
         var duration by remember(task.id) { mutableStateOf(task.durationMinutes.toString()) }
+        var scheduledAt by remember(task.id) { mutableLongStateOf(task.scheduledAtMillis) }
         AlertDialog(
             onDismissRequest = { editingTask = null },
             containerColor = Panel,
@@ -1044,7 +1073,37 @@ private fun PlanScreen(
                         label = { Text("预计用时（分钟）") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
-                    Text("如需调整日期，可使用任务旁的“顺延一天”。", color = Muted, fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            val calendar = Calendar.getInstance().apply { timeInMillis = scheduledAt }
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    calendar.set(Calendar.YEAR, year)
+                                    calendar.set(Calendar.MONTH, month)
+                                    calendar.set(Calendar.DAY_OF_MONTH, day)
+                                    scheduledAt = calendar.timeInMillis
+                                },
+                                calendar.get(Calendar.YEAR),
+                                calendar.get(Calendar.MONTH),
+                                calendar.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        }) { Text("修改日期", color = Ice, fontSize = 10.sp) }
+                        TextButton(onClick = {
+                            val calendar = Calendar.getInstance().apply { timeInMillis = scheduledAt }
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    calendar.set(Calendar.HOUR_OF_DAY, hour)
+                                    calendar.set(Calendar.MINUTE, minute)
+                                    scheduledAt = calendar.timeInMillis
+                                },
+                                calendar.get(Calendar.HOUR_OF_DAY),
+                                calendar.get(Calendar.MINUTE),
+                                true
+                            ).show()
+                        }) { Text("修改时间", color = Ice, fontSize = 10.sp) }
+                    }
                 }
             },
             confirmButton = {
@@ -1052,7 +1111,8 @@ private fun PlanScreen(
                     onUpdate(task.copy(
                         title = title.trim(),
                         subject = subject.trim(),
-                        durationMinutes = duration.toIntOrNull()?.coerceAtLeast(5) ?: task.durationMinutes
+                        durationMinutes = duration.toIntOrNull()?.coerceAtLeast(5) ?: task.durationMinutes,
+                        scheduledAtMillis = scheduledAt
                     ))
                     editingTask = null
                 }) { Text("保存修改", color = Ice) }
