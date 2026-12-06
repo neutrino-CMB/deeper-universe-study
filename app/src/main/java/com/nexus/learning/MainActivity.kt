@@ -1603,7 +1603,9 @@ private fun PlanScreen(
     val dueWords = remember(words, clockNow) { words.count { it.dueAtMillis <= clockNow } }
     val dueLanguageItems = remember(languageItems, clockNow) { languageItems.count { it.dueAtMillis <= clockNow } }
     val dueRecitationSegments = remember(recitationSegments, clockNow) {
-        recitationSegments.count { it.state != "MASTERED" && (it.lastPracticedAtMillis == null || clockNow - it.lastPracticedAtMillis >= 86_400_000L) }
+        // Mastery changes the review interval, not whether a segment is reviewed again.
+        // Always trust the persisted schedule so mastered segments return after 3/7/14 days.
+        recitationSegments.count { it.nextReviewAtMillis <= clockNow }
     }
     val dueMistakes = remember(mistakes, clockNow) {
         mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= clockNow }
