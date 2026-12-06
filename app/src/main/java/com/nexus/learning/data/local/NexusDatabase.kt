@@ -309,6 +309,11 @@ data class VocabularyReviewLogEntity(
 interface SixWeekGoalDao {
     @Query("SELECT * FROM six_week_goals ORDER BY CASE priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END, nextReviewAtMillis ASC, subject ASC")
     fun observeAll(): Flow<List<SixWeekGoalEntity>>
+    @Query("SELECT * FROM six_week_goals")
+    suspend fun getAllOnce(): List<SixWeekGoalEntity>
+
+    @Query("SELECT * FROM six_week_goals WHERE id = :goalId LIMIT 1")
+    suspend fun getById(goalId: Long): SixWeekGoalEntity?
     @Insert suspend fun insert(goal: SixWeekGoalEntity): Long
     @Update suspend fun update(goal: SixWeekGoalEntity)
     @Delete suspend fun delete(goal: SixWeekGoalEntity)
