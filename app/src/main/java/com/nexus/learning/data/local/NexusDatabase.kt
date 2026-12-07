@@ -132,6 +132,26 @@ data class RollingStudyBlockEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "rolling_study_review_logs",
+    foreignKeys = [ForeignKey(
+        entity = RollingStudyBlockEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["blockId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["blockId"]), Index(value = ["reviewedAtMillis"])]
+)
+data class RollingStudyReviewLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val blockId: Long,
+    val mastery: String,
+    val intervalDays: Int,
+    val reviewedAtMillis: Long,
+    val nextDueAtMillis: Long,
+    val note: String = ""
+)
+
 @Entity(tableName = "study_tasks")
 data class StudyTaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -361,6 +381,18 @@ interface RollingStudyBlockDao {
 
     @Delete
     suspend fun delete(block: RollingStudyBlockEntity)
+}
+
+@Dao
+interface RollingStudyReviewLogDao {
+    @Query("SELECT * FROM rolling_study_review_logs ORDER BY reviewedAtMillis DESC")
+    fun observeAll(): Flow<List<RollingStudyReviewLogEntity>>
+
+    @Query("SELECT * FROM rolling_study_review_logs WHERE blockId = :blockId ORDER BY reviewedAtMillis DESC")
+    fun observeForBlock(blockId: Long): Flow<List<RollingStudyReviewLogEntity>>
+
+    @Insert
+    suspend fun insert(log: RollingStudyReviewLogEntity): Long
 }
 
 @Dao
@@ -640,9 +672,10 @@ interface VocabularyReviewLogDao {
         GoalSubtopicEntity::class,
         SubtopicActivityEntity::class,
         GoalReviewLogEntity::class,
-        RollingStudyBlockEntity::class
+        RollingStudyBlockEntity::class,
+        RollingStudyReviewLogEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -664,6 +697,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun subtopicActivityDao(): SubtopicActivityDao
     abstract fun goalReviewLogDao(): GoalReviewLogDao
     abstract fun rollingStudyBlockDao(): RollingStudyBlockDao
+    abstract fun rollingStudyReviewLogDao(): RollingStudyReviewLogDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -917,6 +951,14 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS rolling_study_review_logs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, blockId INTEGER NOT NULL, mastery TEXT NOT NULL, intervalDays INTEGER NOT NULL, reviewedAtMillis INTEGER NOT NULL, nextDueAtMillis INTEGER NOT NULL, note TEXT NOT NULL, FOREIGN KEY(blockId) REFERENCES rolling_study_blocks(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_rolling_study_review_logs_blockId ON rolling_study_review_logs(blockId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_rolling_study_review_logs_reviewedAtMillis ON rolling_study_review_logs(reviewedAtMillis)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -926,7 +968,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { INSTANCE = it }
             }
     }
 }

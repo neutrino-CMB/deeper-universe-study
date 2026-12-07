@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.nexus.learning.data.local.RollingStudyBlockEntity
+import com.nexus.learning.data.local.RollingStudyReviewLogEntity
 
 private val RollingPanel = Color(0xFF111E30)
 private val RollingIce = Color(0xFF8CCFFF)
@@ -19,6 +20,7 @@ private val RollingMuted = Color(0xFF91A7BE)
 @Composable
 fun RollingStudyScreen(
     blocks: List<RollingStudyBlockEntity>,
+    reviewLogs: List<RollingStudyReviewLogEntity>,
     onAdd: (String, String, String, Int) -> Unit,
     onUpdate: (RollingStudyBlockEntity) -> Unit,
     onDelete: (RollingStudyBlockEntity) -> Unit,
@@ -52,6 +54,9 @@ fun RollingStudyScreen(
                     Text("循环间隔 " + block.rotationIntervalDays + " 天 · 已完成 " + block.completedCycles + " 轮 · " + masteryLabel(block.mastery), color = RollingMuted)
                     Text("上次学习：" + (block.lastStudiedAtMillis?.let { formatRollingDate(it) } ?: "尚未学习"), color = RollingMuted)
                     Text("下次复习：" + (block.nextDueAtMillis?.let { formatRollingDate(it) } ?: "尚未安排"), color = RollingMuted)
+                    reviewLogs.asSequence().filter { it.blockId == block.id }.take(2).forEach { log ->
+                        Text("复测记录 · ${masteryLabel(log.mastery)} · ${formatRollingDate(log.reviewedAtMillis)} · 间隔 ${log.intervalDays} 天", color = RollingMuted, style = MaterialTheme.typography.bodySmall)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { editing = block; showEditor = true }) { Text("编辑") }
                         OutlinedButton(onClick = { onUpdate(block.copy(isPaused = !block.isPaused)) }) { Text(if (block.isPaused) "恢复" else "暂停") }

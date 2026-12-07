@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
             val subtopicActivities by subtopicActivityDao.observeAll().collectAsState(initial = emptyList())
             val goalReviewLogs by goalReviewLogDao.observeAll().collectAsState(initial = emptyList())
             val rollingBlocks by database.rollingStudyBlockDao().observeAll().collectAsState(initial = emptyList())
+            val rollingReviewLogs by database.rollingStudyReviewLogDao().observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -269,6 +270,7 @@ class MainActivity : ComponentActivity() {
                     subtopicActivities = subtopicActivities,
                     goalReviewLogs = goalReviewLogs,
                     rollingBlocks = rollingBlocks,
+                    rollingReviewLogs = rollingReviewLogs,
                     onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch {
                         val dueAt = System.currentTimeMillis() + interval * 86_400_000L
                         val id = database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(
@@ -300,6 +302,10 @@ class MainActivity : ComponentActivity() {
                         val now = System.currentTimeMillis()
                         val interval = when (mastery) { "NEEDS_REVIEW" -> 1; "DEVELOPING" -> maxOf(1, block.rotationIntervalDays / 2); "SOLID" -> block.rotationIntervalDays; "MASTERED" -> minOf(30, block.rotationIntervalDays * 2); else -> 1 }
                         val nextDue = now + interval * 86_400_000L
+                        database.rollingStudyReviewLogDao().insert(RollingStudyReviewLogEntity(
+                            blockId = block.id, mastery = mastery, intervalDays = interval,
+                            reviewedAtMillis = now, nextDueAtMillis = nextDue
+                        ))
                         database.rollingStudyBlockDao().update(block.copy(lastStudiedAtMillis = now, nextDueAtMillis = nextDue, completedCycles = block.completedCycles + 1, mastery = mastery, updatedAtMillis = now))
                         if (mastery == "MASTERED") {
                             learningReviewReminderScheduler.cancel(LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, block.id)
@@ -807,6 +813,7 @@ private fun NexusApp(
     subtopicActivities: List<SubtopicActivityEntity>,
     goalReviewLogs: List<GoalReviewLogEntity>,
     rollingBlocks: List<RollingStudyBlockEntity>,
+    rollingReviewLogs: List<RollingStudyReviewLogEntity>,
     onAddRollingBlock: (String, String, String, Int) -> Unit,
     onUpdateRollingBlock: (RollingStudyBlockEntity) -> Unit,
     onDeleteRollingBlock: (RollingStudyBlockEntity) -> Unit,
@@ -935,7 +942,7 @@ private fun NexusApp(
                     onUpdateMemory = onUpdateMemory,
                     onDeleteMemory = onDeleteMemory
                 )
-                Page.ROLLING -> RollingStudyScreen(blocks = rollingBlocks, onAdd = onAddRollingBlock, onUpdate = onUpdateRollingBlock, onDelete = onDeleteRollingBlock, onRecordCycle = onRecordRollingCycle)
+                Page.ROLLING -> RollingStudyScreen(blocks = rollingBlocks, reviewLogs = rollingReviewLogs, onAdd = onAddRollingBlock, onUpdate = onUpdateRollingBlock, onDelete = onDeleteRollingBlock, onRecordCycle = onRecordRollingCycle)
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
                     progressLogs = goalProgressLogs,
