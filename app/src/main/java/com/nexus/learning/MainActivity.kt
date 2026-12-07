@@ -96,7 +96,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("今日", "⌂"), PLAN("时间轴", "◷"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
-    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("六周目标", "◎")
+    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎")
 }
 
 class MainActivity : ComponentActivity() {
