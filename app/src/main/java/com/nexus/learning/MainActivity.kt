@@ -389,30 +389,32 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onSendAgentMessage = { prompt, providerId ->
-                        val preset = ProviderCatalog.find(providerId)
-                        val apiKey = runCatching { credentialVault.read(providerId) }.getOrNull()
-                        if (preset == null || apiKey.isNullOrBlank()) {
-                            chatDao.insert(ChatMessageEntity(role = "assistant", content = "请先在 AI 设置中检查该服务商的 Key。", providerId = providerId))
-                        } else {
-                            val userMessage = ChatMessageEntity(role = "user", content = prompt, providerId = providerId)
-                            chatDao.insert(userMessage)
-                            val history = chatMessages + userMessage
-                            val response = runCatching {
-                                withContext(Dispatchers.IO) {
-                                    AgentChatClient.reply(
-                                        preset = preset,
-                                        modelId = providerModelIds[providerId] ?: preset.defaultModelId.orEmpty(),
-                                        endpointOverride = providerEndpoints[providerId].orEmpty(),
-                                        apiKey = apiKey,
-                                        history = history
-                                    )
+                        lifecycleScope.launch {
+                            val preset = ProviderCatalog.find(providerId)
+                            val apiKey = runCatching { credentialVault.read(providerId) }.getOrNull()
+                            if (preset == null || apiKey.isNullOrBlank()) {
+                                chatDao.insert(ChatMessageEntity(role = "assistant", content = "请先在 AI 设置中检查该服务商的 Key。", providerId = providerId))
+                            } else {
+                                val userMessage = ChatMessageEntity(role = "user", content = prompt, providerId = providerId)
+                                chatDao.insert(userMessage)
+                                val history = chatMessages + userMessage
+                                val response = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        AgentChatClient.reply(
+                                            preset = preset,
+                                            modelId = providerModelIds[providerId] ?: preset.defaultModelId.orEmpty(),
+                                            endpointOverride = providerEndpoints[providerId].orEmpty(),
+                                            apiKey = apiKey,
+                                            history = history
+                                        )
+                                    }
                                 }
+                                chatDao.insert(ChatMessageEntity(
+                                    role = "assistant",
+                                    content = response.getOrElse { "这次没有发送成功：${it.message ?: "未知网络错误"}" },
+                                    providerId = providerId
+                                ))
                             }
-                            chatDao.insert(ChatMessageEntity(
-                                role = "assistant",
-                                content = response.getOrElse { "这次没有发送成功：${it.message ?: "未知网络错误"}" },
-                                providerId = providerId
-                            ))
                         }
                     },
                     onClearAgentChat = { lifecycleScope.launch { chatDao.clear() } },
@@ -721,6 +723,7 @@ private fun NexusApp(
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
     onAddMistake: (String, String, String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
+    onDeleteMistake: (MistakeEntity) -> Unit,
     onExportMistakes: () -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     sixWeekGoals: List<SixWeekGoalEntity>,
