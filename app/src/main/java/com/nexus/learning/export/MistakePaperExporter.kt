@@ -67,7 +67,7 @@ class MistakePaperExporter(private val context: Context) {
         fun drawParagraph(text: String, paint: TextPaint = bodyPaint, extraGap: Float = 9f) {
             val safeText = text.ifBlank { "（未填写）" }
             val layout = StaticLayout.Builder.obtain(
-                safeText, 0, safeText.length, paint, PAGE_WIDTH - MARGIN * 2
+                safeText, 0, safeText.length, paint, (PAGE_WIDTH - MARGIN * 2).toInt()
             ).setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1.25f)
@@ -165,9 +165,9 @@ class MistakePaperExporter(private val context: Context) {
         private const val PAGE_HEIGHT = 842
         private const val MARGIN = 48f
         private const val CONTENT_BOTTOM = PAGE_HEIGHT - 54f
-        private const val COLOR_INK = android.graphics.Color.rgb(28, 43, 60)
-        private const val COLOR_MUTED = android.graphics.Color.rgb(100, 117, 135)
-        private const val COLOR_ACCENT = android.graphics.Color.rgb(40, 115, 164)
-        private const val COLOR_RULE = android.graphics.Color.rgb(190, 202, 214)
+        private val COLOR_INK = android.graphics.Color.rgb(28, 43, 60)
+        private val COLOR_MUTED = android.graphics.Color.rgb(100, 117, 135)
+        private val COLOR_ACCENT = android.graphics.Color.rgb(40, 115, 164)
+        private val COLOR_RULE = android.graphics.Color.rgb(190, 202, 214)
     }
 }
