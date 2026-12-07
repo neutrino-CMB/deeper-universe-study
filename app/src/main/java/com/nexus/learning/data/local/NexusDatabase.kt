@@ -450,6 +450,9 @@ interface StudyTaskDao {
     @Query("SELECT * FROM study_tasks ORDER BY scheduledAtMillis ASC")
     fun observeAll(): Flow<List<StudyTaskEntity>>
 
+    @Query("SELECT * FROM study_tasks")
+    suspend fun getAllOnce(): List<StudyTaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: StudyTaskEntity): Long
 

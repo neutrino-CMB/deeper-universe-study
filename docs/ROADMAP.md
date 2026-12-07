@@ -37,7 +37,7 @@ Last updated: 2026-12-06
 - [x] Six-week goals with subject/module breakdown, baseline, target, weak points, mastery reviews, and editable count targets
 - [x] Weekly and six-week count targets with timestamped progress logs and subject-level planned workload view
 - [x] Individual due-item reminders for six-week goals, vocabulary, English recall items, Chinese recitation segments, and mistakes
-- [ ] Daily review digest for all due and overdue queues
+- [x] Daily review digest for due six-week goals, vocabulary, English recall, Chinese recitation, mistakes, and overdue study tasks (default 08:00 local time)
 - [ ] Configurable reminder lead time, quiet hours, and recurring tasks
 - [ ] Target-device validation, including migration and reminder behavior
 

@@ -70,6 +70,8 @@ import com.nexus.learning.reminders.GoalReviewReminderScheduler
 import com.nexus.learning.reminders.GoalReviewReminderWorker
 import com.nexus.learning.reminders.LearningReviewReminderScheduler
 import com.nexus.learning.reminders.LearningReviewReminderWorker
+import com.nexus.learning.reminders.DailyReviewDigestScheduler
+import com.nexus.learning.reminders.DailyReviewDigestWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -124,6 +126,8 @@ class MainActivity : ComponentActivity() {
         TaskReminderWorker.createNotificationChannel(applicationContext)
         GoalReviewReminderWorker.createNotificationChannel(applicationContext)
         LearningReviewReminderWorker.createNotificationChannel(applicationContext)
+        DailyReviewDigestWorker.createNotificationChannel(applicationContext)
+        DailyReviewDigestScheduler(applicationContext).scheduleDaily()
         lifecycleScope.launch(Dispatchers.IO) {
             sixWeekGoalDao.getAllOnce().forEach { goal ->
                 goalReviewReminderScheduler.schedule(goal.id, goal.subject, goal.module, goal.nextReviewAtMillis)
