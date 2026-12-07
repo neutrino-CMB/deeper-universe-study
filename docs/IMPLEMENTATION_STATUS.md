@@ -3,13 +3,15 @@
 ## Implemented in repository
 
 - Native Android Kotlin / Jetpack Compose application scaffold and deep-space design.
-- Bottom navigation for Home, Plan, Words, Mistakes, and Memory.
+- Primary bottom navigation for Home, Plan, English, Chinese recitation, and Six-week goals; the Plan screen also provides always-visible shortcuts to Words, Mistakes, Learning Memory, and AI chat.
 - Room database with tables and DAOs for study tasks, vocabulary, mistakes, learning memory, and vocabulary review logs.
 - Home task creation with date/time selection, persisted completion state, and today's task progress.
 - Plan screen grouped by scheduled date, with task completion checkboxes.
 - Vocabulary add flow, due-review list, three recall grades, adaptive next-review dates, and persisted review history.
+- English active-recall cards for words, chunks, reading sentences, and writing sentences, with configurable daily targets.
+- Chinese recitation passages split into phrase segments, blind recall, mastery grades, and 1 / 3 / 7 / 14-day review intervals.
 - Mistake notebook create/list flow for subject, title, question/error notes, and analysis.
-- Learning-memory create/list flow with category, title, and content.
+- Learning-memory create/list flow with category, title, and content; a persistent quick entry is available from the Plan screen.
 - Public API profiles and provider catalog for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
 - Provider settings screen for model IDs and optional HTTPS endpoint overrides.
 - Android Keystore-backed AES-GCM storage for personal provider API keys, with local delete action.
@@ -24,8 +26,17 @@
 - Learning-memory editing, deletion, search, and AI-assisted retrieval.
 - Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
 - Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
-- Reminder lead-time settings, quiet hours, recurring tasks, and battery/OEM behavior validation.
+- Reminder lead-time settings, quiet hours, daily review digest, and battery/OEM behavior validation.
 - App-managed encrypted export/import and backup.
+
+## Review reminders and goal editing — 2026-12-07
+
+- WorkManager now schedules individual due-item reminders for six-week goal reviews, vocabulary, English active-recall items, Chinese recitation segments, and mistakes.
+- Future reminder schedules are restored from Room when the app starts. Each worker re-reads the latest record before notifying and replaces stale schedules if the due date changed.
+- Reminder notifications open NEXUS when tapped. Android 13+ notification permission is requested when the user first adds a task or learning material.
+- The Plan screen exposes direct shortcuts to Words, Mistakes, Learning Memory, and AI chat even when their due queues are empty.
+- Six-week goal cards can edit subject, module, target description, baseline, weak points, priority, progress unit, weekly target, and six-week target without resetting progress history.
+- These are individual reminders, not a daily aggregate digest. WorkManager delivery is inexact and still requires target-device testing.
 
 ## Security notes
 
@@ -41,6 +52,10 @@
 - Run #21 succeeded with vocabulary UI/review, provider catalog, and Keystore credential storage (commit `ce3b789`).
 - Run #26 succeeded with mistake and learning-memory screens (commit `1e3643a`).
 - Run #27 succeeded with the date/time scheduler and Plan screen (commit `5bace1b`).
+- Run #145 succeeded for the recitation due-queue correction (`a757595`).
+- Run #146 succeeded for English and Chinese recitation review reminders (`4a0d568`).
+- Run #147 succeeded for expanded reminder coverage and Plan-screen tool shortcuts (`b7a1d0b`).
+- Six-week goal editing is included in the current follow-up commit and awaits its own CI run.
 - Provider settings and minimal connection test are implemented; full chat/streaming remains outstanding.
 - HarmonyOS device install and runtime compatibility are not yet tested.
 

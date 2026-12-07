@@ -34,9 +34,10 @@ Last updated: 2026-12-06
 - [ ] Duplicate and reorder tasks
 - [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
-- [ ] Six-week goals with subject/module breakdown, baseline, target, and recorded weak points
-- [ ] Weekly goals and subject-level workload view
-- [ ] Daily review digest for overdue vocabulary and mistake queues
+- [x] Six-week goals with subject/module breakdown, baseline, target, weak points, mastery reviews, and editable count targets
+- [x] Weekly and six-week count targets with timestamped progress logs and subject-level planned workload view
+- [x] Individual due-item reminders for six-week goals, vocabulary, English recall items, Chinese recitation segments, and mistakes
+- [ ] Daily review digest for all due and overdue queues
 - [ ] Configurable reminder lead time, quiet hours, and recurring tasks
 - [ ] Target-device validation, including migration and reminder behavior
 
@@ -47,6 +48,7 @@ Last updated: 2026-12-06
 
 - [x] Personal English workflow and corpus-aware phrase specification
 - [x] Daily recall planner with configurable targets (defaults: 30 words, 20 chunks, 5 reading sentences, 3 writing sentences)
+- [x] Basic active-recall cards for words, chunks, reading sentences, and writing sentences (Chinese cue → reveal → confidence grade)
 - [ ] Vocabulary list import and book-round tracking
 - [ ] Separate spaced review and whole-list round progress
 - [ ] Persisted language capture inbox with source provenance and confirmation state
@@ -58,12 +60,13 @@ Last updated: 2026-12-06
 - [ ] AI-assisted phrase extraction with evidence, frequency, dispersion, and skill tags
 
 ## M3 — Subject workspaces
-- [ ] Goal hierarchy: six-week target → weekly allocation → daily check-ins, with editable counts and units
-- [ ] Progress roll-up: weekly and six-week totals derived from timestamped check-in logs
-- [ ] Multi-step module checklist for textbook, printed extra practice, and lessons/videos
-- [ ] Chinese recitation and classical Chinese comprehension dictation, including blind recall and error tracking
-- [ ] Cross-week retention queue for previously studied modules
-- [ ] Subject-specific weak-point registry with test results, mastery, and next review date
+- [x] Goal hierarchy: six-week target → weekly allocation → editable progress check-ins, with configurable counts and units
+- [x] Progress roll-up: weekly and six-week totals derived from timestamped check-in logs
+- [x] Multi-step module checklist for textbook, printed extra practice, and lessons/videos
+- [x] Chinese classical-text active recall by phrase segments, with blind recall and spaced mastery reviews
+- [x] Cross-week retention queue for previously studied modules and due mastery reviews
+- [x] Subject/module weak-point records with mastery outcomes and next review dates
+- [ ] Classical Chinese comprehension dictation and detailed error analytics
 
 
 - [ ] Mathematics: error taxonomy, knowledge-point links, solution method, and variant practice
