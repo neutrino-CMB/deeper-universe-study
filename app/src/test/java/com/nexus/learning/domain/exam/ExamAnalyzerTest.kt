@@ -18,7 +18,8 @@ class ExamAnalyzerTest {
         assertEquals(32.0, report.maxScore, 0.0001)
         assertEquals(62.5, report.percentage, 0.0001)
         assertEquals(12.0, report.lostScore, 0.0001)
-        assertEquals("导数", report.dimensionsByKnowledgePoint.first().label)
+        // Equal-loss dimensions use a stable alphabetical tie-break.
+        assertEquals("单调性", report.dimensionsByKnowledgePoint.first().label)
         assertEquals(6.0, report.dimensionsByKnowledgePoint.first().lostScore, 0.0001)
         assertEquals(2, report.questionsNeedingReview.size)
     }

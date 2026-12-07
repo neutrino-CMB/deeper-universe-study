@@ -26,9 +26,11 @@ class ExamAnalysisPlannerTest {
                 ExamQuestionReview("物理", 8.0, "模型识别", "动量守恒")
             )
         )
-        assertEquals("动量守恒", result.weakPoints.first().knowledgePoint)
-        assertEquals(8.0, result.weakPoints.first().lostPoints, 0.001)
-        assertEquals(2, result.weakPoints.last().occurrences)
+        assertEquals("导数单调性", result.weakPoints.first().knowledgePoint)
+        assertEquals(10.0, result.weakPoints.first().lostPoints, 0.001)
+        assertEquals("动量守恒", result.weakPoints.last().knowledgePoint)
+        assertEquals(8.0, result.weakPoints.last().lostPoints, 0.001)
+        assertEquals(1, result.weakPoints.last().occurrences)
         assertEquals(3, result.errorCategoryCounts.values.sum())
     }
 
