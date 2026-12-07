@@ -307,6 +307,7 @@ class MainActivity : ComponentActivity() {
                             questionText = question.title + if (question.knowledgePointsText.isBlank()) "" else "\n知识点：" + question.knowledgePointsText,
                             correctAnswer = question.reflection,
                             analysis = "试卷失分原因：" + question.errorType,
+                            errorCategory = question.errorType,
                             knowledgeTags = question.knowledgePointsText,
                             nextReviewAtMillis = System.currentTimeMillis()
                         ))
@@ -697,7 +698,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onAddMistake = { subject, title, question, myAnswer, correctAnswer, analysis, tags ->
+                    onAddMistake = { subject, title, question, myAnswer, correctAnswer, analysis, errorCategory, tags ->
                         lifecycleScope.launch {
                             mistakeDao.insert(
                                 MistakeEntity(
@@ -707,6 +708,7 @@ class MainActivity : ComponentActivity() {
                                     myAnswer = myAnswer,
                                     correctAnswer = correctAnswer,
                                     analysis = analysis,
+                                    errorCategory = errorCategory,
                                     knowledgeTags = tags,
                                     nextReviewAtMillis = System.currentTimeMillis()
                                 )
@@ -840,7 +842,7 @@ private fun NexusApp(
     onPracticeRecitation: (RecitationSegmentEntity, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
-    onAddMistake: (String, String, String, String, String, String, String) -> Unit,
+    onAddMistake: (String, String, String, String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
     onDeleteMistake: (MistakeEntity) -> Unit,
     onExportMistakes: () -> Unit,
@@ -1519,6 +1521,7 @@ private fun MistakeScreen(
     var myAnswer by rememberSaveable { mutableStateOf("") }
     var correctAnswer by rememberSaveable { mutableStateOf("") }
     var analysis by rememberSaveable { mutableStateOf("") }
+    var errorCategory by rememberSaveable { mutableStateOf("") }
     var tags by rememberSaveable { mutableStateOf("") }
     val now = System.currentTimeMillis()
     val dueCount = mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= now }
@@ -1580,6 +1583,7 @@ private fun MistakeScreen(
                             if (mistake.correctAnswer.isNotBlank()) {
                                 Text("参考答案：${mistake.correctAnswer}", color = Mint, fontSize = 11.sp, lineHeight = 17.sp)
                             }
+                            if (mistake.errorCategory.isNotBlank()) Text("错因分类：${mistake.errorCategory}", color = Color(0xFFFFC27A), fontSize = 10.sp)
                             if (mistake.knowledgeTags.isNotBlank()) {
                                 Text("知识点 / 题型：${mistake.knowledgeTags}", color = Ice, fontSize = 10.sp)
                             }
@@ -1599,7 +1603,7 @@ private fun MistakeScreen(
                                     editingMistake = mistake
                                     subject = mistake.subject; title = mistake.title; question = mistake.questionText
                                     myAnswer = mistake.myAnswer; correctAnswer = mistake.correctAnswer
-                                    analysis = mistake.analysis; tags = mistake.knowledgeTags
+                                    analysis = mistake.analysis; errorCategory = mistake.errorCategory; tags = mistake.knowledgeTags
                                     showDialog = true
                                 }) { Text("编辑", color = Ice, fontSize = 9.sp) }
                                 TextButton(onClick = { deletingMistake = mistake }) { Text("删除", color = Color(0xFFFF9BA8), fontSize = 9.sp) }
@@ -1633,6 +1637,15 @@ private fun MistakeScreen(
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     OutlinedTextField(subject, { subject = it }, label = { Text("科目") }, singleLine = true)
+                    if (subject.contains("数学")) {
+                        Text("数学错因分类", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("概念不清", "公式定理误用", "建模设参", "分类讨论遗漏", "运算失误", "条件遗漏", "图像转化", "策略选择", "审题偏差").forEach { category ->
+                                FilterChip(selected = errorCategory == category, onClick = { errorCategory = category }, label = { Text(category, fontSize = 9.sp) })
+                            }
+                        }
+                    }
+                    OutlinedTextField(errorCategory, { errorCategory = it }, label = { Text("错因分类（可自行填写）") }, singleLine = true)
                     OutlinedTextField(title, { title = it }, label = { Text("简短标题") }, singleLine = true)
                     OutlinedTextField(
                         question, { question = it }, label = { Text("题目 / 错误过程") },
@@ -1652,8 +1665,8 @@ private fun MistakeScreen(
                     enabled = title.isNotBlank(),
                     onClick = {
                         val existing = editingMistake
-                        if (existing == null) onAddMistake(subject.trim(), title.trim(), question.trim(), myAnswer.trim(), correctAnswer.trim(), analysis.trim(), tags.trim())
-                        else onUpdateMistake(existing.copy(subject = subject.trim(), title = title.trim(), questionText = question.trim(), myAnswer = myAnswer.trim(), correctAnswer = correctAnswer.trim(), analysis = analysis.trim(), knowledgeTags = tags.trim(), updatedAtMillis = System.currentTimeMillis()))
+                        if (existing == null) onAddMistake(subject.trim(), title.trim(), question.trim(), myAnswer.trim(), correctAnswer.trim(), analysis.trim(), errorCategory.trim(), tags.trim())
+                        else onUpdateMistake(existing.copy(subject = subject.trim(), title = title.trim(), questionText = question.trim(), myAnswer = myAnswer.trim(), correctAnswer = correctAnswer.trim(), analysis = analysis.trim(), errorCategory = errorCategory.trim(), knowledgeTags = tags.trim(), updatedAtMillis = System.currentTimeMillis()))
                         editingMistake = null
                         subject = ""
                         title = ""
@@ -1661,13 +1674,14 @@ private fun MistakeScreen(
                         myAnswer = ""
                         correctAnswer = ""
                         analysis = ""
+                        errorCategory = ""
                         tags = ""
                         showDialog = false
                     }
                 ) { Text("保存", color = Ice) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false; editingMistake = null; subject = ""; title = ""; question = ""; myAnswer = ""; correctAnswer = ""; analysis = ""; tags = "" }) { Text("取消", color = Muted) }
+                TextButton(onClick = { showDialog = false; editingMistake = null; subject = ""; title = ""; question = ""; myAnswer = ""; correctAnswer = ""; analysis = ""; errorCategory = ""; tags = "" }) { Text("取消", color = Muted) }
             }
         )
     }
