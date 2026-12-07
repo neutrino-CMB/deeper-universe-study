@@ -22,6 +22,9 @@ private val ReciteIce = Color(0xFF8CCFFF)
 private val ReciteInk = Color(0xFFE1EDF9)
 private val ReciteMuted = Color(0xFF91A7BE)
 
+private fun normalizeChineseRecall(value: String): String =
+    value.filterNot { it.isWhitespace() || it in "，。！？；：、,.!?;:" }
+
 @Composable
 internal fun RecitationScreen(
     passages: List<RecitationPassageEntity>,
@@ -35,6 +38,7 @@ internal fun RecitationScreen(
     var text by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf<Long?>(null) }
     var revealed by remember { mutableStateOf(setOf<Long>()) }
+    var drafts by remember { mutableStateOf(emptyMap<Long, String>()) }
     val segmentMap = segments.groupBy { it.passageId }
     val now = System.currentTimeMillis()
     val dueCount = segments.count { it.nextReviewAtMillis <= now }
@@ -78,11 +82,26 @@ internal fun RecitationScreen(
                             Divider(color = Color(0xFF26394E))
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("意群 " + (index + 1) + " · " + when (segment.state) { "MASTERED" -> "已掌握"; "FUZZY" -> "仍模糊"; else -> "待练习" } + if (segment.nextReviewAtMillis <= now) " · 到期" else "", color = if (segment.nextReviewAtMillis <= now) ReciteIce else ReciteMuted, fontSize = 9.sp)
-                                Text(if (showAnswer) segment.content else "先在脑中默写这一段，轻触揭晓原文", color = if (showAnswer) ReciteInk else ReciteIce, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().clickable { revealed = if (showAnswer) revealed - segment.id else revealed + segment.id })
+                                if (showAnswer) {
+                                    Text(segment.content, color = ReciteInk, fontSize = 13.sp, lineHeight = 20.sp)
+                                    val exact = normalizeChineseRecall(drafts[segment.id].orEmpty()) == normalizeChineseRecall(segment.content)
+                                    Text(if (exact) "默写一致 ✓" else "请对照原文检查漏字与顺序", color = if (exact) Color(0xFF7DDDB0) else Color(0xFFFFC27A), fontSize = 10.sp)
+                                } else {
+                                    OutlinedTextField(
+                                        value = drafts[segment.id] ?: "",
+                                        onValueChange = { drafts = drafts + (segment.id to it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("默写这一意群") },
+                                        minLines = 2
+                                    )
+                                    TextButton(enabled = !drafts[segment.id].isNullOrBlank(), onClick = { revealed = revealed + segment.id }) {
+                                        Text("核对原文", color = ReciteIce)
+                                    }
+                                }
                                 if (showAnswer) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    TextButton(onClick = { onPractice(segment, "NEW"); revealed = revealed - segment.id }) { Text("没记住", color = ReciteMuted, fontSize = 10.sp) }
-                                    TextButton(onClick = { onPractice(segment, "FUZZY"); revealed = revealed - segment.id }) { Text("有些模糊", color = ReciteIce, fontSize = 10.sp) }
-                                    TextButton(onClick = { onPractice(segment, "MASTERED"); revealed = revealed - segment.id }) { Text("熟练", color = Color(0xFF7DDDB0), fontSize = 10.sp) }
+                                    TextButton(onClick = { onPractice(segment, "NEW"); revealed = revealed - segment.id; drafts = drafts - segment.id }) { Text("没记住", color = ReciteMuted, fontSize = 10.sp) }
+                                    TextButton(onClick = { onPractice(segment, "FUZZY"); revealed = revealed - segment.id; drafts = drafts - segment.id }) { Text("有些模糊", color = ReciteIce, fontSize = 10.sp) }
+                                    TextButton(onClick = { onPractice(segment, "MASTERED"); revealed = revealed - segment.id; drafts = drafts - segment.id }) { Text("熟练", color = Color(0xFF7DDDB0), fontSize = 10.sp) }
                                 }
                             }
                         }

@@ -26,6 +26,9 @@ private val EnglishInk = Color(0xFFE1EDF9)
 private val EnglishMuted = Color(0xFF91A7BE)
 private val EnglishKinds = listOf("WORD" to "单词", "CHUNK" to "词块", "SENTENCE" to "句子", "ESSAY" to "作文句")
 
+private fun normalizeEnglishRecall(value: String): String =
+    value.lowercase().filter { it.isLetterOrDigit() }
+
 @Composable
 internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (String, String, String, String) -> Unit, onReview: (LanguageItemEntity, Int) -> Unit) {
     val context = LocalContext.current
@@ -39,6 +42,8 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
     var meaning by rememberSaveable { mutableStateOf("") }
     var contextNote by rememberSaveable { mutableStateOf("") }
     var revealed by remember { mutableStateOf(setOf<Long>()) }
+    var mode by rememberSaveable { mutableStateOf("RECALL") }
+    var drafts by remember { mutableStateOf(emptyMap<Long, String>()) }
     val now = System.currentTimeMillis()
     val dayStart = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     val due = items.filter { it.dueAtMillis <= now }.sortedBy { it.dueAtMillis }
@@ -48,6 +53,10 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column { Text("ENGLISH / ACTIVE RECALL", color = EnglishMuted, fontSize = 9.sp); Text("英语练习", color = EnglishInk, fontSize = 23.sp, fontWeight = FontWeight.SemiBold) }
             TextButton(onClick = { showTargets = true }) { Text("调整目标", color = EnglishIce) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = mode == "RECALL", onClick = { mode = "RECALL" }, label = { Text("主动回忆", fontSize = 10.sp) })
+            FilterChip(selected = mode == "DICTATION", onClick = { mode = "DICTATION" }, label = { Text("默写抽查", fontSize = 10.sp) })
         }
         Card(colors = CardDefaults.cardColors(containerColor = EnglishPanel), shape = RoundedCornerShape(15.dp)) {
             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -71,17 +80,39 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
             else items(due, key = { it.id }) { entry ->
                 val isRevealed = entry.id in revealed
                 Card(colors = CardDefaults.cardColors(containerColor = EnglishPanel), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.fillMaxWidth().clickable { revealed = if (isRevealed) revealed - entry.id else revealed + entry.id }.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    val cardModifier = if (mode == "RECALL") {
+                        Modifier.fillMaxWidth().clickable {
+                            revealed = if (isRevealed) revealed - entry.id else revealed + entry.id
+                        }
+                    } else Modifier.fillMaxWidth()
+                    Column(cardModifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(EnglishKinds.firstOrNull { it.first == entry.kind }?.second ?: entry.kind, color = EnglishIce, fontSize = 9.sp); Text("第 " + (entry.repetitions + 1) + " 次回忆", color = EnglishMuted, fontSize = 9.sp) }
                         Text(entry.meaning.ifBlank { "回忆这条表达" }, color = EnglishInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(if (isRevealed) entry.expression else "轻触卡片，揭晓英文", color = if (isRevealed) Color(0xFF7DDDB0) else EnglishIce, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (mode == "DICTATION" && !isRevealed) {
+                            OutlinedTextField(
+                                value = drafts[entry.id] ?: "",
+                                onValueChange = { drafts = drafts + (entry.id to it) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("写出对应英文") },
+                                minLines = if (entry.kind == "WORD") 1 else 2
+                            )
+                            TextButton(enabled = !drafts[entry.id].isNullOrBlank(), onClick = { revealed = revealed + entry.id }) {
+                                Text("核对答案", color = EnglishIce)
+                            }
+                        } else {
+                            Text(if (isRevealed) entry.expression else "轻触卡片，揭晓英文", color = if (isRevealed) Color(0xFF7DDDB0) else EnglishIce, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (isRevealed && mode == "DICTATION") {
+                            val exact = normalizeEnglishRecall(drafts[entry.id].orEmpty()) == normalizeEnglishRecall(entry.expression)
+                            Text(if (exact) "默写一致 ✓" else "与原文有差异，请核对漏词与拼写", color = if (exact) Color(0xFF7DDDB0) else Color(0xFFFFC27A), fontSize = 10.sp)
+                        }
                         if (isRevealed && entry.context.isNotBlank()) Text(entry.context, color = EnglishMuted, fontSize = 10.sp, lineHeight = 16.sp)
                         if (isRevealed) {
                             Divider(color = Color(0xFF26394E))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { onReview(entry, 1); revealed = revealed - entry.id }) { Text("没想起", color = EnglishMuted, fontSize = 10.sp) }
-                                TextButton(onClick = { onReview(entry, 3); revealed = revealed - entry.id }) { Text("模糊", color = EnglishIce, fontSize = 10.sp) }
-                                TextButton(onClick = { onReview(entry, 5); revealed = revealed - entry.id }) { Text("熟练", color = Color(0xFF7DDDB0), fontSize = 10.sp) }
+                                TextButton(onClick = { onReview(entry, 1); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("没想起", color = EnglishMuted, fontSize = 10.sp) }
+                                TextButton(onClick = { onReview(entry, 3); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("模糊", color = EnglishIce, fontSize = 10.sp) }
+                                TextButton(onClick = { onReview(entry, 5); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("熟练", color = Color(0xFF7DDDB0), fontSize = 10.sp) }
                             }
                         }
                     }
