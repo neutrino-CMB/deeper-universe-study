@@ -2,6 +2,8 @@ package com.nexus.learning.reminders
 
 import android.Manifest
 import android.app.NotificationChannel
+import android.app.PendingIntent
+import android.content.Intent
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -47,6 +49,20 @@ class LearningReviewReminderWorker(
                 title = "古诗文意群复测到期"
                 body = "有一个意群到了复测时间。先尝试默写，再打开 NEXUS 核对原文。"
             }
+            LearningReviewReminderScheduler.KIND_VOCABULARY -> {
+                val word = database.vocabularyDao().getById(itemId)
+                    ?: return@withContext Result.success()
+                dueAtMillis = word.dueAtMillis
+                title = "英语单词复习到期"
+                body = "${word.term} · ${word.meaning}".take(120)
+            }
+            LearningReviewReminderScheduler.KIND_MISTAKE -> {
+                val mistake = database.mistakeDao().getById(itemId)
+                    ?: return@withContext Result.success()
+                dueAtMillis = mistake.nextReviewAtMillis ?: 0L
+                title = "错题回炉到期 · ${mistake.subject}"
+                body = mistake.title
+            }
             else -> return@withContext Result.failure()
         }
 
@@ -63,8 +79,19 @@ class LearningReviewReminderWorker(
 
         createNotificationChannel(applicationContext)
         return@withContext try {
+            val notificationId = notificationId(kind, itemId)
+            val openAppIntent = Intent(applicationContext, com.nexus.learning.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                applicationContext,
+                notificationId,
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentIntent(contentIntent)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

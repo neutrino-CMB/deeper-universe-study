@@ -134,10 +134,21 @@ class MainActivity : ComponentActivity() {
             recitationSegmentDao.getAllOnce().forEach { segment ->
                 learningReviewReminderScheduler.schedule("RECITATION", segment.id, segment.nextReviewAtMillis)
             }
+            vocabularyDao.getAllOnce().forEach { word ->
+                learningReviewReminderScheduler.schedule("VOCABULARY", word.id, word.dueAtMillis)
+            }
+            mistakeDao.getAllOnce().forEach { mistake ->
+                learningReviewReminderScheduler.schedule("MISTAKE", mistake.id, mistake.nextReviewAtMillis ?: 0L)
+            }
         }
         val notificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { }
+        fun requestNotificationPermissionIfNeeded() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
 
         setContent {
             val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
@@ -443,11 +454,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                             reminderScheduler.schedule(taskId, title, subject, scheduledAtMillis)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
+                            requestNotificationPermissionIfNeeded()
                         }
                     },
                     onAddRecitation = { title, source, original ->
@@ -455,6 +462,7 @@ class MainActivity : ComponentActivity() {
                             val passageId = recitationPassageDao.insert(RecitationPassageEntity(title = title, sourceLabel = source, originalText = original))
                             val rows = original.lines().map { it.trim() }.filter { it.isNotBlank() }
                             recitationSegmentDao.insertAll(rows.mapIndexed { index, line -> RecitationSegmentEntity(passageId = passageId, position = index, content = line) })
+                            requestNotificationPermissionIfNeeded()
                         }
                     },
                     onPracticeRecitation = { segment, state ->
@@ -475,6 +483,7 @@ class MainActivity : ComponentActivity() {
                     onAddLanguageItem = { kind, expression, meaning, context ->
                         lifecycleScope.launch {
                             languageItemDao.insert(LanguageItemEntity(kind = kind, expression = expression, meaning = meaning, context = context, dueAtMillis = System.currentTimeMillis()))
+                            requestNotificationPermissionIfNeeded()
                         }
                     },
                     onReviewLanguageItem = { item, quality ->
@@ -496,6 +505,7 @@ class MainActivity : ComponentActivity() {
                                     dueAtMillis = System.currentTimeMillis()
                                 )
                             )
+                            requestNotificationPermissionIfNeeded()
                         }
                     },
                     onAdvanceWordRound = { word ->
@@ -533,6 +543,7 @@ class MainActivity : ComponentActivity() {
                                     updatedAtMillis = reviewedAtMillis
                                 )
                             )
+                            learningReviewReminderScheduler.schedule("VOCABULARY", word.id, next.dueAt.toEpochMilli())
                             reviewLogDao.insert(
                                 VocabularyReviewLogEntity(
                                     vocabularyId = word.id,
@@ -557,11 +568,14 @@ class MainActivity : ComponentActivity() {
                                     nextReviewAtMillis = System.currentTimeMillis()
                                 )
                             )
+                            requestNotificationPermissionIfNeeded()
                         }
                     },
                     onUpdateMistake = { mistake ->
                         lifecycleScope.launch {
-                            mistakeDao.update(mistake.copy(updatedAtMillis = System.currentTimeMillis()))
+                            val updated = mistake.copy(updatedAtMillis = System.currentTimeMillis())
+                            mistakeDao.update(updated)
+                            learningReviewReminderScheduler.schedule("MISTAKE", updated.id, updated.nextReviewAtMillis ?: 0L)
                         }
                     },
                     onAddMemory = { category, title, content ->
@@ -722,6 +736,7 @@ private fun NexusApp(
                     onOpenLanguage = { page = Page.LANGUAGE },
                     onOpenRecitation = { page = Page.RECITATION },
                     onOpenMistakes = { page = Page.MISTAKES },
+                    onOpenMemory = { page = Page.MEMORY },
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -1520,6 +1535,7 @@ private fun PlanScreen(
     onOpenLanguage: () -> Unit,
     onOpenRecitation: () -> Unit,
     onOpenMistakes: () -> Unit,
+    onOpenMemory: () -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -1638,6 +1654,17 @@ private fun PlanScreen(
                 Text("STUDY TIMELINE", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Text("＋ 添加任务", color = Ice, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onGoHome))
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("学习工具", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onOpenWords, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("词库", color = Ice, fontSize = 10.sp) }
+                    TextButton(onClick = onOpenMistakes, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("错题本", color = Ice, fontSize = 10.sp) }
+                    TextButton(onClick = onOpenMemory, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("知识库", color = Ice, fontSize = 10.sp) }
+                    TextButton(onClick = onOpenAgent, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("AI 对话", color = Ice, fontSize = 10.sp) }
+                }
+            }
         }
         if (dueReviewGoals.isNotEmpty() || dueWords > 0 || dueLanguageItems > 0 || dueRecitationSegments > 0 || dueMistakes > 0) {
             Card(

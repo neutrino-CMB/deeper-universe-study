@@ -490,6 +490,12 @@ interface VocabularyDao {
     @Query("SELECT * FROM vocabulary ORDER BY dueAtMillis ASC")
     fun observeAll(): Flow<List<VocabularyEntity>>
 
+    @Query("SELECT * FROM vocabulary")
+    suspend fun getAllOnce(): List<VocabularyEntity>
+
+    @Query("SELECT * FROM vocabulary WHERE id = :wordId LIMIT 1")
+    suspend fun getById(wordId: Long): VocabularyEntity?
+
     @Query("SELECT * FROM vocabulary WHERE dueAtMillis <= :nowMillis ORDER BY dueAtMillis ASC")
     fun observeDue(nowMillis: Long): Flow<List<VocabularyEntity>>
 
@@ -528,6 +534,12 @@ interface LanguageItemDao {
 interface MistakeDao {
     @Query("SELECT * FROM mistakes ORDER BY updatedAtMillis DESC")
     fun observeAll(): Flow<List<MistakeEntity>>
+
+    @Query("SELECT * FROM mistakes")
+    suspend fun getAllOnce(): List<MistakeEntity>
+
+    @Query("SELECT * FROM mistakes WHERE id = :mistakeId LIMIT 1")
+    suspend fun getById(mistakeId: Long): MistakeEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(mistake: MistakeEntity): Long
