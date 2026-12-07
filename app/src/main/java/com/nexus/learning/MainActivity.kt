@@ -496,6 +496,19 @@ class MainActivity : ComponentActivity() {
                             learningReviewReminderScheduler.schedule("ENGLISH", item.id, nextDueAtMillis)
                         }
                     },
+                    onUpdateLanguageItem = { item ->
+                        lifecycleScope.launch {
+                            val updated = item.copy(updatedAtMillis = System.currentTimeMillis())
+                            languageItemDao.update(updated)
+                            learningReviewReminderScheduler.schedule("ENGLISH", updated.id, updated.dueAtMillis)
+                        }
+                    },
+                    onDeleteLanguageItem = { item ->
+                        lifecycleScope.launch {
+                            languageItemDao.delete(item)
+                            learningReviewReminderScheduler.cancel("ENGLISH", item.id)
+                        }
+                    },
                     onAddWord = { term, meaning ->
                         lifecycleScope.launch {
                             vocabularyDao.insert(
@@ -665,6 +678,8 @@ private fun NexusApp(
     onAddWord: (String, String) -> Unit,
     onAddLanguageItem: (String, String, String, String) -> Unit,
     onReviewLanguageItem: (LanguageItemEntity, Int) -> Unit,
+    onUpdateLanguageItem: (LanguageItemEntity) -> Unit,
+    onDeleteLanguageItem: (LanguageItemEntity) -> Unit,
     onAddRecitation: (String, String, String) -> Unit,
     onPracticeRecitation: (RecitationSegmentEntity, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
@@ -776,7 +791,9 @@ private fun NexusApp(
                 Page.LANGUAGE -> EnglishPracticeScreen(
                     items = languageItems,
                     onAdd = onAddLanguageItem,
-                    onReview = onReviewLanguageItem
+                    onReview = onReviewLanguageItem,
+                    onUpdate = onUpdateLanguageItem,
+                    onDelete = onDeleteLanguageItem
                 )
                 Page.WORDS -> VocabularyScreen(
                     words = words,

@@ -30,13 +30,16 @@ private fun normalizeEnglishRecall(value: String): String =
     value.lowercase().filter { it.isLetterOrDigit() }
 
 @Composable
-internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (String, String, String, String) -> Unit, onReview: (LanguageItemEntity, Int) -> Unit) {
+internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (String, String, String, String) -> Unit, onReview: (LanguageItemEntity, Int) -> Unit, onUpdate: (LanguageItemEntity) -> Unit, onDelete: (LanguageItemEntity) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexus_english_targets", 0) }
     var targets by remember { mutableStateOf(EnglishKinds.associate { (kind, _) -> kind to prefs.getInt(kind, when (kind) { "WORD" -> 30; "CHUNK" -> 20; "SENTENCE" -> 5; else -> 3 }) }) }
     var targetDrafts by remember { mutableStateOf(targets.mapValues { it.value.toString() }) }
     var showTargets by rememberSaveable { mutableStateOf(false) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    var showAllItems by rememberSaveable { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<LanguageItemEntity?>(null) }
+    var deletingItem by remember { mutableStateOf<LanguageItemEntity?>(null) }
     var kind by rememberSaveable { mutableStateOf("WORD") }
     var expression by rememberSaveable { mutableStateOf("") }
     var meaning by rememberSaveable { mutableStateOf("") }
@@ -47,6 +50,7 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
     val now = System.currentTimeMillis()
     val dayStart = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     val due = items.filter { it.dueAtMillis <= now }.sortedBy { it.dueAtMillis }
+    val displayedItems = if (showAllItems) items.sortedBy { it.dueAtMillis } else due
     val reviewedToday = items.filter { (it.lastReviewedAtMillis ?: 0L) >= dayStart }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080F1D)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -72,12 +76,15 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Column { Text("到期抽查 · " + due.size, color = EnglishInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text("先看中文提示，主动回忆英文，再揭晓核对。", color = EnglishMuted, fontSize = 10.sp) }
-            TextButton(onClick = { showAdd = true }) { Text("＋ 收录", color = EnglishIce) }
+            Column { Text(if (showAllItems) "全部材料 · ${items.size}" else "到期抽查 · ${due.size}", color = EnglishInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Text("先看中文提示，主动回忆或默写，再揭晓核对。", color = EnglishMuted, fontSize = 10.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = { showAllItems = !showAllItems }) { Text(if (showAllItems) "只看待抽查" else "全部材料", color = EnglishIce, fontSize = 10.sp) }
+                TextButton(onClick = { showAdd = true }) { Text("＋ 收录", color = EnglishIce, fontSize = 10.sp) }
+            }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (due.isEmpty()) item { Card(colors = CardDefaults.cardColors(containerColor = EnglishPanel), shape = RoundedCornerShape(14.dp)) { Text("当前没有到期内容。收录阅读中遇到的词块、句子和作文表达，到期后在这里主动回忆。", Modifier.padding(16.dp), color = EnglishMuted, fontSize = 11.sp, lineHeight = 18.sp) } }
-            else items(due, key = { it.id }) { entry ->
+            if (displayedItems.isEmpty()) item { Card(colors = CardDefaults.cardColors(containerColor = EnglishPanel), shape = RoundedCornerShape(14.dp)) { Text(if (showAllItems) "还没有英语材料，先收录阅读中遇到的词块、句子和作文表达。" else "当前没有到期内容。收录材料后，到期时会出现在这里主动回忆或默写。", Modifier.padding(16.dp), color = EnglishMuted, fontSize = 11.sp, lineHeight = 18.sp) } }
+            else items(displayedItems, key = { it.id }) { entry ->
                 val isRevealed = entry.id in revealed
                 Card(colors = CardDefaults.cardColors(containerColor = EnglishPanel), shape = RoundedCornerShape(14.dp)) {
                     val cardModifier = if (mode == "RECALL") {
@@ -86,7 +93,10 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
                         }
                     } else Modifier.fillMaxWidth()
                     Column(cardModifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(EnglishKinds.firstOrNull { it.first == entry.kind }?.second ?: entry.kind, color = EnglishIce, fontSize = 9.sp); Text("第 " + (entry.repetitions + 1) + " 次回忆", color = EnglishMuted, fontSize = 9.sp) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(EnglishKinds.firstOrNull { it.first == entry.kind }?.second ?: entry.kind, color = EnglishIce, fontSize = 9.sp)
+                            Text(if (entry.dueAtMillis <= now) "已到期" else "尚未到期", color = if (entry.dueAtMillis <= now) EnglishIce else EnglishMuted, fontSize = 9.sp)
+                        }
                         Text(entry.meaning.ifBlank { "回忆这条表达" }, color = EnglishInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         if (mode == "DICTATION" && !isRevealed) {
                             OutlinedTextField(
@@ -107,13 +117,22 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
                             Text(if (exact) "默写一致 ✓" else "与原文有差异，请核对漏词与拼写", color = if (exact) Color(0xFF7DDDB0) else Color(0xFFFFC27A), fontSize = 10.sp)
                         }
                         if (isRevealed && entry.context.isNotBlank()) Text(entry.context, color = EnglishMuted, fontSize = 10.sp, lineHeight = 16.sp)
-                        if (isRevealed) {
+                        if (isRevealed && entry.dueAtMillis <= now) {
                             Divider(color = Color(0xFF26394E))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 TextButton(onClick = { onReview(entry, 1); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("没想起", color = EnglishMuted, fontSize = 10.sp) }
                                 TextButton(onClick = { onReview(entry, 3); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("模糊", color = EnglishIce, fontSize = 10.sp) }
                                 TextButton(onClick = { onReview(entry, 5); revealed = revealed - entry.id; drafts = drafts - entry.id }) { Text("熟练", color = Color(0xFF7DDDB0), fontSize = 10.sp) }
                             }
+                        } else if (isRevealed) {
+                            Text("尚未到复习时间，可以先预览材料。", color = EnglishMuted, fontSize = 9.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                kind = entry.kind; expression = entry.expression; meaning = entry.meaning
+                                contextNote = entry.context; editingItem = entry
+                            }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("编辑", color = EnglishIce, fontSize = 10.sp) }
+                            TextButton(onClick = { deletingItem = entry }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("删除", color = Color(0xFFFF9A9A), fontSize = 10.sp) }
                         }
                     }
                 }
@@ -129,6 +148,35 @@ internal fun EnglishPracticeScreen(items: List<LanguageItemEntity>, onAdd: (Stri
             OutlinedTextField(contextNote, { contextNote = it }, label = { Text("例句 / 意群上下文（可选）") }, minLines = 2)
         }
     }, confirmButton = { TextButton(enabled = expression.isNotBlank() && meaning.isNotBlank(), onClick = { onAdd(kind, expression.trim(), meaning.trim(), contextNote.trim()); expression = ""; meaning = ""; contextNote = ""; showAdd = false }) { Text("保存", color = EnglishIce) } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("取消", color = EnglishMuted) } })
+
+    if (editingItem != null) AlertDialog(
+        onDismissRequest = { editingItem = null }, containerColor = EnglishPanel,
+        title = { Text("编辑英语材料", color = EnglishInk) },
+        text = {
+            Column(Modifier.heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { EnglishKinds.forEach { (type, label) -> FilterChip(selected = kind == type, onClick = { kind = type }, label = { Text(label, fontSize = 9.sp) }) } }
+                OutlinedTextField(expression, { expression = it }, label = { Text("英文表达") }, minLines = if (kind == "WORD") 1 else 2)
+                OutlinedTextField(meaning, { meaning = it }, label = { Text("中文释义 / 回忆提示") })
+                OutlinedTextField(contextNote, { contextNote = it }, label = { Text("例句 / 意群上下文（可选）") }, minLines = 2)
+            }
+        },
+        confirmButton = { TextButton(enabled = expression.isNotBlank() && meaning.isNotBlank(), onClick = {
+            editingItem?.let { onUpdate(it.copy(kind = kind, expression = expression.trim(), meaning = meaning.trim(), context = contextNote.trim(), updatedAtMillis = System.currentTimeMillis())) }
+            editingItem = null
+        }) { Text("保存修改", color = EnglishIce) } },
+        dismissButton = { TextButton(onClick = { editingItem = null }) { Text("取消", color = EnglishMuted) } }
+    )
+
+    if (deletingItem != null) AlertDialog(
+        onDismissRequest = { deletingItem = null }, containerColor = EnglishPanel,
+        title = { Text("删除这条英语材料？", color = EnglishInk) },
+        text = { Text("删除后不会再进入复习队列。", color = EnglishMuted) },
+        confirmButton = { TextButton(onClick = {
+            deletingItem?.let { onDelete(it); revealed = revealed - it.id; drafts = drafts - it.id }
+            deletingItem = null
+        }) { Text("删除", color = Color(0xFFFF9A9A)) } },
+        dismissButton = { TextButton(onClick = { deletingItem = null }) { Text("取消", color = EnglishMuted) } }
+    )
 
     if (showTargets) AlertDialog(onDismissRequest = { showTargets = false }, containerColor = EnglishPanel, title = { Text("每日英语目标", color = EnglishInk) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
