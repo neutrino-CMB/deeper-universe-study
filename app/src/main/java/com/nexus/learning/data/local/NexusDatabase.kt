@@ -113,6 +113,25 @@ data class SubtopicActivityEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "rolling_study_blocks",
+    indices = [Index(value = ["subject"]), Index(value = ["nextDueAtMillis"]), Index(value = ["isPaused"])]
+)
+data class RollingStudyBlockEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val subject: String,
+    val title: String,
+    val detail: String = "",
+    val rotationIntervalDays: Int = 3,
+    val lastStudiedAtMillis: Long? = null,
+    val nextDueAtMillis: Long? = null,
+    val completedCycles: Int = 0,
+    val mastery: String = "NOT_STARTED",
+    val isPaused: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "study_tasks")
 data class StudyTaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -318,6 +337,27 @@ interface SixWeekGoalDao {
     @Insert suspend fun insert(goal: SixWeekGoalEntity): Long
     @Update suspend fun update(goal: SixWeekGoalEntity)
     @Delete suspend fun delete(goal: SixWeekGoalEntity)
+}
+
+@Dao
+interface RollingStudyBlockDao {
+    @Query("SELECT * FROM rolling_study_blocks ORDER BY isPaused ASC, nextDueAtMillis IS NULL ASC, nextDueAtMillis ASC, subject ASC, title ASC")
+    fun observeAll(): Flow<List<RollingStudyBlockEntity>>
+
+    @Query("SELECT * FROM rolling_study_blocks WHERE isPaused = 0 AND (nextDueAtMillis IS NULL OR nextDueAtMillis <= :nowMillis) ORDER BY nextDueAtMillis ASC, subject ASC, title ASC")
+    fun observeDue(nowMillis: Long): Flow<List<RollingStudyBlockEntity>>
+
+    @Query("SELECT * FROM rolling_study_blocks WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RollingStudyBlockEntity?
+
+    @Insert
+    suspend fun insert(block: RollingStudyBlockEntity): Long
+
+    @Update
+    suspend fun update(block: RollingStudyBlockEntity)
+
+    @Delete
+    suspend fun delete(block: RollingStudyBlockEntity)
 }
 
 @Dao
@@ -596,9 +636,10 @@ interface VocabularyReviewLogDao {
         GoalProgressLogEntity::class,
         GoalSubtopicEntity::class,
         SubtopicActivityEntity::class,
-        GoalReviewLogEntity::class
+        GoalReviewLogEntity::class,
+        RollingStudyBlockEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -619,6 +660,7 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun goalSubtopicDao(): GoalSubtopicDao
     abstract fun subtopicActivityDao(): SubtopicActivityDao
     abstract fun goalReviewLogDao(): GoalReviewLogDao
+    abstract fun rollingStudyBlockDao(): RollingStudyBlockDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -863,6 +905,15 @@ abstract class NexusDatabase : RoomDatabase() {
                 database.execSQL("UPDATE recitation_segments SET nextReviewAtMillis = CASE WHEN lastPracticedAtMillis IS NULL THEN 0 WHEN state = 'MASTERED' THEN lastPracticedAtMillis + 259200000 ELSE lastPracticedAtMillis + 86400000 END")
             }
         }
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS rolling_study_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, subject TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, rotationIntervalDays INTEGER NOT NULL, lastStudiedAtMillis INTEGER, nextDueAtMillis INTEGER, completedCycles INTEGER NOT NULL, mastery TEXT NOT NULL, isPaused INTEGER NOT NULL, createdAtMillis INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_rolling_study_blocks_subject ON rolling_study_blocks(subject)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_rolling_study_blocks_nextDueAtMillis ON rolling_study_blocks(nextDueAtMillis)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_rolling_study_blocks_isPaused ON rolling_study_blocks(isPaused)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -872,7 +923,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { INSTANCE = it }
             }
     }
 }
