@@ -14,11 +14,12 @@ class LearningReviewReminderScheduler(context: Context) {
     fun schedule(kind: String, itemId: Long, dueAtMillis: Long) {
         require(kind in setOf(KIND_ENGLISH, KIND_RECITATION, KIND_VOCABULARY, KIND_MISTAKE, KIND_ROLLING_BLOCK))
         val name = workName(kind, itemId)
-        val delay = dueAtMillis - System.currentTimeMillis()
-        if (itemId <= 0L || delay <= 0L) {
+        if (itemId <= 0L) {
             workManager.cancelUniqueWork(name)
             return
         }
+        // Already-due reviews should run immediately, not silently lose their reminder.
+        val delay = (dueAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val request = OneTimeWorkRequestBuilder<LearningReviewReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(
