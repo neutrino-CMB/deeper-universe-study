@@ -33,7 +33,8 @@ Last updated: 2026-12-06
 - [x] Detect overlapping task time windows
 - [x] Daily reflection with locally persisted notes
 - [x] Weekly review with planned/actual summary and persisted reflection
-- [ ] Duplicate and reorder tasks
+- [x] Duplicate a task into the following day with a fresh planned state and reminder
+- [ ] Reorder tasks within a day
 - [ ] Available-time checks and workload capacity limits
 - [ ] Reschedule overdue or unfinished tasks with user approval
 - [x] Six-week goals with subject/module breakdown, baseline, target, weak points, mastery reviews, and editable count targets
