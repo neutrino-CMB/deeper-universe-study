@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -1507,7 +1508,7 @@ private fun VocabularyScreen(
 @Composable
 private fun MistakeScreen(
     mistakes: List<MistakeEntity>,
-    onAddMistake: (String, String, String, String, String, String, String) -> Unit,
+    onAddMistake: (String, String, String, String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
     onDeleteMistake: (MistakeEntity) -> Unit,
     onExportPaper: () -> Unit
