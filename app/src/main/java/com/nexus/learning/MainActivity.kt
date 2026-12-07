@@ -601,6 +601,7 @@ class MainActivity : ComponentActivity() {
                             learningReviewReminderScheduler.schedule("MISTAKE", updated.id, updated.nextReviewAtMillis ?: 0L)
                         }
                     },
+                    onDeleteMistake = { mistake -> lifecycleScope.launch { mistakeDao.delete(mistake) } },
                     onExportMistakes = {
                         val snapshot = mistakes.toList()
                         lifecycleScope.launch {
@@ -841,6 +842,7 @@ private fun NexusApp(
                     mistakes = mistakes,
                     onAddMistake = onAddMistake,
                     onUpdateMistake = onUpdateMistake,
+                    onDeleteMistake = onDeleteMistake,
                     onExportPaper = onExportMistakes
                 )
                 Page.MEMORY -> MemoryScreen(
@@ -1351,9 +1353,13 @@ private fun MistakeScreen(
     mistakes: List<MistakeEntity>,
     onAddMistake: (String, String, String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
+    onDeleteMistake: (MistakeEntity) -> Unit,
     onExportPaper: () -> Unit
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
+    var editingMistake by remember { mutableStateOf<MistakeEntity?>(null) }
+    var deletingMistake by remember { mutableStateOf<MistakeEntity?>(null) }
+    var selectedSubject by rememberSaveable { mutableStateOf("全部") }
     var subject by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf("") }
     var question by rememberSaveable { mutableStateOf("") }
@@ -1363,6 +1369,8 @@ private fun MistakeScreen(
     var tags by rememberSaveable { mutableStateOf("") }
     val now = System.currentTimeMillis()
     val dueCount = mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= now }
+    val subjects = listOf("全部") + mistakes.map { it.subject.ifBlank { "未分类" } }.distinct().sorted()
+    val visibleMistakes = if (selectedSubject == "全部") mistakes else mistakes.filter { (it.subject.ifBlank { "未分类" }) == selectedSubject }
 
     Column(
         Modifier.fillMaxSize()
@@ -1386,6 +1394,9 @@ private fun MistakeScreen(
         }
         Text("把错误变成进步线索。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("已保存 ${mistakes.size} 条 · 今日待重做 ${dueCount} 条", color = Muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            subjects.take(5).forEach { subject -> FilterChip(selected = selectedSubject == subject, onClick = { selectedSubject = subject }, label = { Text(subject, fontSize = 10.sp) }) }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             if (mistakes.isEmpty()) {
                 item {
@@ -1397,8 +1408,10 @@ private fun MistakeScreen(
                         )
                     }
                 }
+            } else if (visibleMistakes.isEmpty()) {
+                item { Text("这个科目暂时没有错题。", color = Muted, modifier = Modifier.padding(16.dp)) }
             } else {
-                items(mistakes, key = { it.id }) { mistake ->
+                items(visibleMistakes, key = { it.id }) { mistake ->
                     Card(colors = CardDefaults.cardColors(containerColor = Panel),
                         shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(15.dp),
@@ -1428,7 +1441,15 @@ private fun MistakeScreen(
                                 color = if (dueAt == null || dueAt <= now) Ice else Muted,
                                 fontSize = 9.sp
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                TextButton(onClick = {
+                                    editingMistake = mistake
+                                    subject = mistake.subject; title = mistake.title; question = mistake.questionText
+                                    myAnswer = mistake.myAnswer; correctAnswer = mistake.correctAnswer
+                                    analysis = mistake.analysis; tags = mistake.knowledgeTags
+                                    showDialog = true
+                                }) { Text("编辑", color = Ice, fontSize = 9.sp) }
+                                TextButton(onClick = { deletingMistake = mistake }) { Text("删除", color = Color(0xFFFF9BA8), fontSize = 9.sp) }
                                 TextButton(onClick = {
                                     onUpdateMistake(mistake.copy(nextReviewAtMillis = System.currentTimeMillis() + 86_400_000L))
                                 }) { Text("仍不熟 · 明天再做", color = Muted, fontSize = 9.sp) }
@@ -1452,7 +1473,7 @@ private fun MistakeScreen(
         AlertDialog(
             onDismissRequest = { showDialog = false },
             containerColor = Panel,
-            title = { Text("记录一道错题", color = Ink, fontWeight = FontWeight.Bold) },
+            title = { Text(if (editingMistake == null) "记录一道错题" else "编辑错题", color = Ink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
@@ -1477,7 +1498,10 @@ private fun MistakeScreen(
                 TextButton(
                     enabled = title.isNotBlank(),
                     onClick = {
-                        onAddMistake(subject.trim(), title.trim(), question.trim(), myAnswer.trim(), correctAnswer.trim(), analysis.trim(), tags.trim())
+                        val existing = editingMistake
+                        if (existing == null) onAddMistake(subject.trim(), title.trim(), question.trim(), myAnswer.trim(), correctAnswer.trim(), analysis.trim(), tags.trim())
+                        else onUpdateMistake(existing.copy(subject = subject.trim(), title = title.trim(), questionText = question.trim(), myAnswer = myAnswer.trim(), correctAnswer = correctAnswer.trim(), analysis = analysis.trim(), knowledgeTags = tags.trim(), updatedAtMillis = System.currentTimeMillis()))
+                        editingMistake = null
                         subject = ""
                         title = ""
                         question = ""
@@ -1490,10 +1514,19 @@ private fun MistakeScreen(
                 ) { Text("保存", color = Ice) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("取消", color = Muted) }
+                TextButton(onClick = { showDialog = false; editingMistake = null; subject = ""; title = ""; question = ""; myAnswer = ""; correctAnswer = ""; analysis = ""; tags = "" }) { Text("取消", color = Muted) }
             }
         )
     }
+    if (deletingMistake != null) {
+        AlertDialog(onDismissRequest = { deletingMistake = null }, containerColor = Panel,
+            title = { Text("删除这道错题？", color = Ink) },
+            text = { Text("删除后，这条错题及其复习安排将从错题本移除。", color = Muted) },
+            confirmButton = { TextButton(onClick = { deletingMistake?.let(onDeleteMistake); deletingMistake = null }) { Text("确认删除", color = Color(0xFFFF9BA8)) } },
+            dismissButton = { TextButton(onClick = { deletingMistake = null }) { Text("保留", color = Ice) } }
+        )
+    }
+
 }
 
 @Composable
