@@ -68,6 +68,8 @@ import com.nexus.learning.reminders.TaskReminderScheduler
 import com.nexus.learning.reminders.TaskReminderWorker
 import com.nexus.learning.reminders.GoalReviewReminderScheduler
 import com.nexus.learning.reminders.GoalReviewReminderWorker
+import com.nexus.learning.reminders.LearningReviewReminderScheduler
+import com.nexus.learning.reminders.LearningReviewReminderWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -118,11 +120,19 @@ class MainActivity : ComponentActivity() {
         val goalReviewLogDao = database.goalReviewLogDao()
         val reminderScheduler = TaskReminderScheduler(applicationContext)
         val goalReviewReminderScheduler = GoalReviewReminderScheduler(applicationContext)
+        val learningReviewReminderScheduler = LearningReviewReminderScheduler(applicationContext)
         TaskReminderWorker.createNotificationChannel(applicationContext)
         GoalReviewReminderWorker.createNotificationChannel(applicationContext)
+        LearningReviewReminderWorker.createNotificationChannel(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sixWeekGoalDao.getAllOnce().forEach { goal ->
                 goalReviewReminderScheduler.schedule(goal.id, goal.subject, goal.module, goal.nextReviewAtMillis)
+            }
+            languageItemDao.getAllOnce().forEach { item ->
+                learningReviewReminderScheduler.schedule("ENGLISH", item.id, item.dueAtMillis)
+            }
+            recitationSegmentDao.getAllOnce().forEach { segment ->
+                learningReviewReminderScheduler.schedule("RECITATION", segment.id, segment.nextReviewAtMillis)
             }
         }
         val notificationPermissionLauncher = registerForActivityResult(
@@ -452,12 +462,14 @@ class MainActivity : ComponentActivity() {
                             val reviewedAt = System.currentTimeMillis()
                             val attempts = segment.attempts + 1
                             val intervalDays = RecitationReviewPlanner.intervalDays(state, attempts)
+                            val nextDueAtMillis = reviewedAt + intervalDays * 86_400_000L
                             recitationSegmentDao.update(segment.copy(
                                 state = state,
                                 attempts = attempts,
                                 lastPracticedAtMillis = reviewedAt,
-                                nextReviewAtMillis = reviewedAt + intervalDays * 86_400_000L
+                                nextReviewAtMillis = nextDueAtMillis
                             ))
+                            learningReviewReminderScheduler.schedule("RECITATION", segment.id, nextDueAtMillis)
                         }
                     },
                     onAddLanguageItem = { kind, expression, meaning, context ->
@@ -470,7 +482,9 @@ class MainActivity : ComponentActivity() {
                             val now = System.currentTimeMillis()
                             val interval = when (quality) { 1 -> 1; 3 -> if (item.intervalDays <= 1) 2 else (item.intervalDays * 1.5).toInt().coerceAtMost(7); else -> when (item.intervalDays) { 0 -> 3; 1 -> 3; 2, 3 -> 7; else -> (item.intervalDays * 2).coerceAtMost(30) } }
                             val ease = (item.easeFactor + when (quality) { 1 -> -0.2; 3 -> -0.05; else -> 0.1 }).coerceIn(1.3, 3.0)
-                            languageItemDao.update(item.copy(repetitions = if (quality == 1) 0 else item.repetitions + 1, easeFactor = ease, intervalDays = interval, dueAtMillis = now + interval * 86_400_000L, lastReviewedAtMillis = now, updatedAtMillis = now))
+                            val nextDueAtMillis = now + interval * 86_400_000L
+                            languageItemDao.update(item.copy(repetitions = if (quality == 1) 0 else item.repetitions + 1, easeFactor = ease, intervalDays = interval, dueAtMillis = nextDueAtMillis, lastReviewedAtMillis = now, updatedAtMillis = now))
+                            learningReviewReminderScheduler.schedule("ENGLISH", item.id, nextDueAtMillis)
                         }
                     },
                     onAddWord = { term, meaning ->

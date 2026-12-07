@@ -1,0 +1,45 @@
+package com.nexus.learning.reminders
+
+import android.content.Context
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
+
+/** Schedules the next English or Chinese active-recall review for one persisted item. */
+class LearningReviewReminderScheduler(context: Context) {
+    private val workManager = WorkManager.getInstance(context.applicationContext)
+
+    fun schedule(kind: String, itemId: Long, dueAtMillis: Long) {
+        require(kind == KIND_ENGLISH || kind == KIND_RECITATION)
+        val name = workName(kind, itemId)
+        val delay = dueAtMillis - System.currentTimeMillis()
+        if (itemId <= 0L || delay <= 0L) {
+            workManager.cancelUniqueWork(name)
+            return
+        }
+        val request = OneTimeWorkRequestBuilder<LearningReviewReminderWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(
+                Data.Builder()
+                    .putString(LearningReviewReminderWorker.KEY_KIND, kind)
+                    .putLong(LearningReviewReminderWorker.KEY_ITEM_ID, itemId)
+                    .build()
+            )
+            .addTag(name)
+            .build()
+        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun cancel(kind: String, itemId: Long) {
+        workManager.cancelUniqueWork(workName(kind, itemId))
+    }
+
+    private fun workName(kind: String, itemId: Long) = "learning-review-$kind-$itemId"
+
+    companion object {
+        const val KIND_ENGLISH = "ENGLISH"
+        const val KIND_RECITATION = "RECITATION"
+    }
+}

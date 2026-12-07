@@ -411,6 +411,12 @@ interface RecitationSegmentDao {
     @Query("SELECT * FROM recitation_segments ORDER BY passageId ASC, position ASC")
     fun observeAll(): Flow<List<RecitationSegmentEntity>>
 
+    @Query("SELECT * FROM recitation_segments")
+    suspend fun getAllOnce(): List<RecitationSegmentEntity>
+
+    @Query("SELECT * FROM recitation_segments WHERE id = :segmentId LIMIT 1")
+    suspend fun getById(segmentId: Long): RecitationSegmentEntity?
+
     @Query("SELECT * FROM recitation_segments WHERE passageId = :passageId ORDER BY position ASC")
     fun observeForPassage(passageId: Long): Flow<List<RecitationSegmentEntity>>
 
@@ -501,6 +507,12 @@ interface VocabularyDao {
 interface LanguageItemDao {
     @Query("SELECT * FROM language_items ORDER BY createdAtMillis DESC")
     fun observeAll(): Flow<List<LanguageItemEntity>>
+
+    @Query("SELECT * FROM language_items")
+    suspend fun getAllOnce(): List<LanguageItemEntity>
+
+    @Query("SELECT * FROM language_items WHERE id = :itemId LIMIT 1")
+    suspend fun getById(itemId: Long): LanguageItemEntity?
 
     @Insert
     suspend fun insert(item: LanguageItemEntity): Long
