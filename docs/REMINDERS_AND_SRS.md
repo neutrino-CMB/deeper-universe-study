@@ -8,7 +8,7 @@
 - Each review worker re-reads the persisted record before notifying. If the due date changed while WorkManager was waiting, the worker replaces the stale request with the latest due date.
 - Tapping a review notification opens NEXUS. Android 13+ notification permission is requested when a user adds a task or learning material.
 
-These are individual notifications, not a daily aggregate digest. Overdue items remain visible in the in-app review queue; startup does not repeatedly notify for every already-overdue item.
+Individual notifications are paired with a once-daily aggregate digest at 08:00 local time. The digest summarizes due goals, vocabulary, English recall items, Chinese recitation segments, mistakes, and overdue unfinished study tasks. Empty queues do not generate a notification.
 
 ## Spaced repetition
 
@@ -35,7 +35,7 @@ These are individual notifications, not a daily aggregate digest. Overdue items 
 
 ## Still to implement and validate
 
-- Daily aggregate review digest for all due and overdue queues.
+- Configurable digest time, reminder lead-time settings, quiet hours, snooze, and recurring task reminders.
 - Reminder lead-time settings, quiet hours, snooze, and recurring task reminders.
 - Evening review reminders and task-end check-ins.
 - Delivery reliability across reboot, Doze, notification permission changes, and OEM battery restrictions.

@@ -28,7 +28,7 @@
 - Learning-memory editing, deletion, search, and AI-assisted retrieval.
 - Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
 - Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
-- Reminder lead-time settings, quiet hours, daily review digest, and battery/OEM behavior validation.
+- Reminder lead-time settings, quiet hours, snooze, and battery/OEM behavior validation. Daily digest is implemented at 08:00 local time.
 - App-managed encrypted export/import and backup.
 
 ## Review reminders and goal editing — 2026-12-07
@@ -38,7 +38,7 @@
 - Reminder notifications open NEXUS when tapped. Android 13+ notification permission is requested when the user first adds a task or learning material.
 - The Plan screen exposes direct shortcuts to Words, Mistakes, Learning Memory, and AI chat even when their due queues are empty.
 - Six-week goal cards can edit subject, module, target description, baseline, weak points, priority, progress unit, weekly target, and six-week target without resetting progress history.
-- These are individual reminders, not a daily aggregate digest. WorkManager delivery is inexact and still requires target-device testing.
+- A daily 08:00 local-time digest aggregates due goals, vocabulary, English recall, Chinese recitation, mistakes, and overdue unfinished tasks. Empty queues stay quiet. WorkManager delivery is inexact and still requires target-device testing.
 
 ## Security notes
 

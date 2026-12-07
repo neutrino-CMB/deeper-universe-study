@@ -75,7 +75,7 @@ class DailyReviewDigestWorker(
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentIntent(pendingIntent)
                 .setContentTitle("NEXUS 今日复习清单")
-                .setContentText("有 $total 项学习内容需要处理")
+                .setContentText("有 ${digest.total} 项学习内容需要处理")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setOnlyAlertOnce(true)
