@@ -25,7 +25,7 @@
 
 ## Not yet implemented
 
-- Duplicate / reorder tasks, free-time checks, workload capacity, and approved automatic rescheduling.
+- Duplicate a timeline task into the following day (resets completion state and schedules a new reminder); manual reorder, free-time checks, workload capacity, and approved automatic rescheduling remain outstanding.
 - Vocabulary bulk import, spelling/listening/pronunciation practice, example management, and review analytics.
 - Mistake image capture/attachments, OCR, advanced tag editor, and knowledge-point linking.
 - Learning-memory editing, deletion, search, and AI-assisted retrieval.
