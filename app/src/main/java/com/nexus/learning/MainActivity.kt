@@ -278,8 +278,11 @@ class MainActivity : ComponentActivity() {
                     rollingReviewLogs = rollingReviewLogs,
                     examPapers = examPapers,
                     examQuestions = examQuestions,
-                    onAddExamPaper = { title, note -> lifecycleScope.launch {
-                        database.examPaperDao().insert(ExamPaperEntity(title = title, note = note))
+                    onAddExamPaper = { subject, title, note -> lifecycleScope.launch {
+                        database.examPaperDao().insert(ExamPaperEntity(subject = subject, title = title, note = note))
+                    } },
+                    onUpdateExamPaper = { paper -> lifecycleScope.launch {
+                        database.examPaperDao().update(paper.copy(updatedAtMillis = System.currentTimeMillis()))
                     } },
                     onDeleteExamPaper = { paper -> lifecycleScope.launch { database.examPaperDao().delete(paper) } },
                     onAddExamQuestion = { paperId, title, type, maximum, earned, points, error, reflection ->
@@ -291,7 +294,23 @@ class MainActivity : ComponentActivity() {
                             ))
                         }
                     },
+                    onUpdateExamQuestion = { question -> lifecycleScope.launch { database.examQuestionDao().update(question) } },
                     onDeleteExamQuestion = { question -> lifecycleScope.launch { database.examQuestionDao().delete(question) } },
+                    onCreateMistakeFromExam = { paper, question -> lifecycleScope.launch {
+                        val title = paper.title + " · " + question.title
+                        val existing = database.mistakeDao().getAllOnce().any {
+                            it.subject == paper.subject && it.title == title
+                        }
+                        if (!existing) database.mistakeDao().insert(MistakeEntity(
+                            subject = paper.subject,
+                            title = title,
+                            questionText = question.title + if (question.knowledgePointsText.isBlank()) "" else "\n知识点：" + question.knowledgePointsText,
+                            correctAnswer = question.reflection,
+                            analysis = "试卷失分原因：" + question.errorType,
+                            knowledgeTags = question.knowledgePointsText,
+                            nextReviewAtMillis = System.currentTimeMillis()
+                        ))
+                    } },
                     onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch {
                         val dueAt = System.currentTimeMillis() + interval * 86_400_000L
                         val id = database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(
@@ -975,7 +994,9 @@ private fun NexusApp(
                 Page.EXAMS -> ExamAnalysisScreen(
                     papers = examPapers, questions = examQuestions,
                     onAddPaper = onAddExamPaper, onDeletePaper = onDeleteExamPaper,
-                    onAddQuestion = onAddExamQuestion, onDeleteQuestion = onDeleteExamQuestion
+                    onAddQuestion = onAddExamQuestion, onUpdateQuestion = onUpdateExamQuestion,
+                    onDeleteQuestion = onDeleteExamQuestion, onCreateMistake = onCreateMistakeFromExam,
+                    onUpdatePaper = onUpdateExamPaper
                 )
                 Page.ROLLING -> RollingStudyScreen(blocks = rollingBlocks, reviewLogs = rollingReviewLogs, onAdd = onAddRollingBlock, onUpdate = onUpdateRollingBlock, onDelete = onDeleteRollingBlock, onRecordCycle = onRecordRollingCycle)
                 Page.GOALS -> SixWeekGoalsScreen(

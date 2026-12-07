@@ -156,6 +156,7 @@ data class RollingStudyReviewLogEntity(
 data class ExamPaperEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
+    @ColumnInfo(defaultValue = "'其他'") val subject: String = "其他",
     val note: String = "",
     val examAtMillis: Long = System.currentTimeMillis(),
     val createdAtMillis: Long = System.currentTimeMillis(),
@@ -740,7 +741,7 @@ interface VocabularyReviewLogDao {
         ExamPaperEntity::class,
         ExamQuestionEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -1035,6 +1036,12 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE exam_papers ADD COLUMN subject TEXT NOT NULL DEFAULT '其他'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -1044,7 +1051,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build().also { INSTANCE = it }
             }
     }
 }
