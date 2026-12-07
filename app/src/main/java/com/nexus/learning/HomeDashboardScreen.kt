@@ -86,7 +86,7 @@ internal fun HomeDashboardScreen(
     val date = SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(Date(now))
 
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF142B43), DashBg, DashBg)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0D1B2C), DashBg, DashBg)))
             .padding(horizontal = 17.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
@@ -100,7 +100,7 @@ internal fun HomeDashboardScreen(
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("现在是 $time", color = DashMuted, fontSize = 10.sp)
-            Text("把注意力，放回眼前。", color = DashInk, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text("先做眼前这一件。", color = DashInk, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
             Text("今日完成 $done / ${todayTasks.size} 项  ·  实际学习 ${minutes} 分钟", color = DashMuted, fontSize = 11.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

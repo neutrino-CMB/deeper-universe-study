@@ -66,11 +66,12 @@ fun ExamAnalysisScreen(
         Modifier.fillMaxSize()
             .background(Color(0xFF080F1D))
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Text("NEXUS / PERFORMANCE", color = ExamIce, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp)
         Text("试卷分析", color = ExamInk, style = MaterialTheme.typography.headlineMedium)
-        Text("记录每道题的得分、失分原因和知识点，让薄弱环节有迹可循。", color = ExamMuted, fontSize = 12.sp)
+        Text("${papers.size} 张试卷  ·  ${questions.size} 道题目", color = ExamMuted, fontSize = 11.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { showPaperDialog = true }) { Text("＋ 新建试卷") }
             if (selected != null) OutlinedButton(onClick = { showQuestionDialog = true }) { Text("＋ 录入题目") }

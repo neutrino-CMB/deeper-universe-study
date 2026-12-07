@@ -80,14 +80,14 @@ internal fun AgentChatScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().background(ChatBackground).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().background(ChatBackground).padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("NEXUS · 对话", color = ChatIce, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(agentName, color = ChatInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(selectedProvider?.displayName ?: "尚未连接模型", color = ChatMuted, fontSize = 10.sp)
+                Text("NEXUS / INTELLIGENCE", color = ChatIce, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(agentName, color = ChatInk, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text(selectedProvider?.displayName ?: "未连接模型", color = ChatMuted, fontSize = 10.sp)
             }
             AvatarView(agentAvatarPath, agentAvatarEmoji, 44)
             IconButton(onClick = { showProfileDialog = true }) {
@@ -120,10 +120,8 @@ internal fun AgentChatScreen(
             }
         }
 
-        Card(
-            Modifier.weight(1f).fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = ChatPanel),
-            shape = RoundedCornerShape(20.dp)
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
         ) {
             if (messages.isEmpty()) {
                 Column(
@@ -138,7 +136,7 @@ internal fun AgentChatScreen(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 12.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(messages, key = { it.id }) { message ->
@@ -194,7 +192,7 @@ internal fun AgentChatScreen(
         }
 
         Text(
-            "消息会发送给当前选择的模型服务商。请勿输入密码、证件号等敏感信息。",
+            "仅发送当前对话内容 · API 密钥保存在本机",
             color = ChatMuted,
             fontSize = 9.sp
         )

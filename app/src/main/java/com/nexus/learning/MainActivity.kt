@@ -102,7 +102,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("今日", "⌂"), PLAN("时间轴", "◷"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
-    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎"), ROLLING("滚动", "↻"), EXAMS("试卷", "▤")
+    AGENT("助手", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("目标", "◎"), ROLLING("滚动", "↻"), EXAMS("试卷", "▤")
 }
 
 class MainActivity : ComponentActivity() {
@@ -1022,8 +1022,8 @@ private fun NexusApp(
                 )
             }
         }
-        if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.ROLLING, Page.EXAMS, Page.LANGUAGE, Page.RECITATION).forEach { item ->
+        if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF091321), contentColor = Muted, tonalElevation = 0.dp) {
+            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.ROLLING, Page.EXAMS, Page.AGENT).forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },

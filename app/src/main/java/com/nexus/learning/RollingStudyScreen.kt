@@ -32,12 +32,12 @@ fun RollingStudyScreen(
     val now = System.currentTimeMillis()
     val active = blocks.filterNot { it.isPaused || it.mastery == "MASTERED" }
     val due = active.count { it.nextDueAtMillis == null || it.nextDueAtMillis <= now }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(Color(0xFF080F1D)).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("滚动学习", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFE1EDF9))
-                Text("长期保留需要反复推进的专题，不依赖某一周的待办安排。", color = RollingMuted)
-                Text("活跃板块 " + active.size + " · 今日到期 " + due + " · 全部 " + blocks.size, color = RollingIce)
+                Text("NEXUS / MEMORY LOOP", color = RollingIce, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp)
+                Text("滚动复习", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFE1EDF9))
+                Text("${active.size} 个进行中  ·  ${due} 个待复测  ·  ${blocks.size} 个总板块", color = RollingMuted, fontSize = 11.sp)
                 Button(onClick = { editing = null; showEditor = true }) { Text("＋ 添加学习板块") }
             }
         }
