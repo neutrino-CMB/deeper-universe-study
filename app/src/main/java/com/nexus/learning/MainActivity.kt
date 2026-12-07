@@ -56,6 +56,7 @@ import com.nexus.learning.data.local.GoalSubtopicEntity
 import com.nexus.learning.data.local.SubtopicActivityEntity
 import com.nexus.learning.data.local.GoalReviewLogEntity
 import com.nexus.learning.data.local.RollingStudyBlockEntity
+import com.nexus.learning.data.local.RollingStudyReviewLogEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
