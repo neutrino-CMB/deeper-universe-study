@@ -42,8 +42,9 @@ Last updated: 2026-12-06
 - [ ] Target-device validation, including migration and reminder behavior
 
 ## M2 — English learning system
-- [ ] Daily dictation workflow: spelling, phrase recall, sentence reconstruction, and writing production
-- [ ] Per-item mastery state separate from completion check-ins
+- [x] Basic typed dictation and active recall for words, chunks, reading sentences, and writing sentences
+- [x] Per-item mastery state and spaced-review schedule separate from daily completion check-ins
+- [ ] Advanced spelling analytics, listening dictation, and full-paragraph writing production
 
 
 - [x] Personal English workflow and corpus-aware phrase specification
@@ -63,7 +64,7 @@ Last updated: 2026-12-06
 - [x] Goal hierarchy: six-week target → weekly allocation → editable progress check-ins, with configurable counts and units
 - [x] Progress roll-up: weekly and six-week totals derived from timestamped check-in logs
 - [x] Multi-step module checklist for textbook, printed extra practice, and lessons/videos
-- [x] Chinese classical-text active recall by phrase segments, with blind recall and spaced mastery reviews
+- [x] Chinese classical-text typed dictation by phrase segments, followed by answer reveal and spaced mastery review
 - [x] Cross-week retention queue for previously studied modules and due mastery reviews
 - [x] Subject/module weak-point records with mastery outcomes and next review dates
 - [ ] Classical Chinese comprehension dictation and detailed error analytics

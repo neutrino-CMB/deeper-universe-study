@@ -8,7 +8,9 @@
 - Home task creation with date/time selection, persisted completion state, and today's task progress.
 - Plan screen grouped by scheduled date, with task completion checkboxes.
 - Vocabulary add flow, due-review list, three recall grades, adaptive next-review dates, and persisted review history.
-- English active-recall cards for words, chunks, reading sentences, and writing sentences, with configurable daily targets.
+- English active-recall and typed-dictation modes for words, chunks, reading sentences, and writing sentences, with configurable daily targets.
+- English materials can be browsed as a full library, edited, and deleted; deleting a record also cancels its scheduled reminder.
+- Chinese recitation requires a typed phrase attempt before revealing the original text and recording a mastery grade.
 - Chinese recitation passages split into phrase segments, blind recall, mastery grades, and 1 / 3 / 7 / 14-day review intervals.
 - Mistake notebook create/list flow for subject, title, question/error notes, and analysis.
 - Learning-memory create/list flow with category, title, and content; a persistent quick entry is available from the Plan screen.
