@@ -742,7 +742,7 @@ private fun NexusApp(
     onDeleteProviderKey: (String) -> Unit,
     onTestProvider: suspend (String, String, String) -> String
 ) {
-    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var page by remember { mutableStateOf(Page.HOME) }
     var showProviderSettings by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Space)) {
         Box(Modifier.weight(1f)) {
