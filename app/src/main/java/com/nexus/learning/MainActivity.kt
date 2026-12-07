@@ -149,6 +149,15 @@ class MainActivity : ComponentActivity() {
             mistakeDao.getAllOnce().forEach { mistake ->
                 learningReviewReminderScheduler.schedule("MISTAKE", mistake.id, mistake.nextReviewAtMillis ?: 0L)
             }
+            database.rollingStudyBlockDao().getAllOnce().forEach { block ->
+                if (!block.isPaused && block.mastery != "MASTERED") {
+                    learningReviewReminderScheduler.schedule(
+                        LearningReviewReminderScheduler.KIND_ROLLING_BLOCK,
+                        block.id,
+                        block.nextDueAtMillis ?: System.currentTimeMillis()
+                    )
+                }
+            }
         }
         val notificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -255,13 +264,45 @@ class MainActivity : ComponentActivity() {
                     subtopicActivities = subtopicActivities,
                     goalReviewLogs = goalReviewLogs,
                     rollingBlocks = rollingBlocks,
-                    onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch { database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(subject = subject, title = title, detail = detail, rotationIntervalDays = interval)) } },
-                    onUpdateRollingBlock = { block -> lifecycleScope.launch { database.rollingStudyBlockDao().update(block.copy(updatedAtMillis = System.currentTimeMillis())) } },
-                    onDeleteRollingBlock = { block -> lifecycleScope.launch { database.rollingStudyBlockDao().delete(block) } },
+                    onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch {
+                        val dueAt = System.currentTimeMillis() + interval * 86_400_000L
+                        val id = database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(
+                            subject = subject, title = title, detail = detail,
+                            rotationIntervalDays = interval, nextDueAtMillis = dueAt
+                        ))
+                        learningReviewReminderScheduler.schedule(
+                            LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, id, dueAt
+                        )
+                    } },
+                    onUpdateRollingBlock = { block -> lifecycleScope.launch {
+                        val updated = block.copy(updatedAtMillis = System.currentTimeMillis())
+                        database.rollingStudyBlockDao().update(updated)
+                        if (updated.isPaused || updated.mastery == "MASTERED") {
+                            learningReviewReminderScheduler.cancel(LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, updated.id)
+                        } else {
+                            learningReviewReminderScheduler.schedule(
+                                LearningReviewReminderScheduler.KIND_ROLLING_BLOCK,
+                                updated.id,
+                                updated.nextDueAtMillis ?: System.currentTimeMillis()
+                            )
+                        }
+                    } },
+                    onDeleteRollingBlock = { block -> lifecycleScope.launch {
+                        learningReviewReminderScheduler.cancel(LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, block.id)
+                        database.rollingStudyBlockDao().delete(block)
+                    } },
                     onRecordRollingCycle = { block, mastery -> lifecycleScope.launch {
                         val now = System.currentTimeMillis()
                         val interval = when (mastery) { "NEEDS_REVIEW" -> 1; "DEVELOPING" -> maxOf(1, block.rotationIntervalDays / 2); "SOLID" -> block.rotationIntervalDays; "MASTERED" -> minOf(30, block.rotationIntervalDays * 2); else -> 1 }
-                        database.rollingStudyBlockDao().update(block.copy(lastStudiedAtMillis = now, nextDueAtMillis = now + interval * 86_400_000L, completedCycles = block.completedCycles + 1, mastery = mastery, updatedAtMillis = now))
+                        val nextDue = now + interval * 86_400_000L
+                        database.rollingStudyBlockDao().update(block.copy(lastStudiedAtMillis = now, nextDueAtMillis = nextDue, completedCycles = block.completedCycles + 1, mastery = mastery, updatedAtMillis = now))
+                        if (mastery == "MASTERED") {
+                            learningReviewReminderScheduler.cancel(LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, block.id)
+                        } else {
+                            learningReviewReminderScheduler.schedule(
+                                LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, block.id, nextDue
+                            )
+                        }
                     } },
                     onAddGoalSubtopic = { goalId, title, detail -> lifecycleScope.launch { goalSubtopicDao.insert(GoalSubtopicEntity(goalId = goalId, title = title, detail = detail)) } },
                     onAddSubtopicActivity = { subtopicId, sourceType, sourceTitle -> lifecycleScope.launch { subtopicActivityDao.insert(SubtopicActivityEntity(subtopicId = subtopicId, sourceType = sourceType, sourceTitle = sourceTitle)) } },

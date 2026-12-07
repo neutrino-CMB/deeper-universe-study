@@ -347,6 +347,9 @@ interface RollingStudyBlockDao {
     @Query("SELECT * FROM rolling_study_blocks WHERE isPaused = 0 AND (nextDueAtMillis IS NULL OR nextDueAtMillis <= :nowMillis) ORDER BY nextDueAtMillis ASC, subject ASC, title ASC")
     fun observeDue(nowMillis: Long): Flow<List<RollingStudyBlockEntity>>
 
+    @Query("SELECT * FROM rolling_study_blocks")
+    suspend fun getAllOnce(): List<RollingStudyBlockEntity>
+
     @Query("SELECT * FROM rolling_study_blocks WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): RollingStudyBlockEntity?
 

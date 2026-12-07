@@ -12,7 +12,7 @@ class LearningReviewReminderScheduler(context: Context) {
     private val workManager = WorkManager.getInstance(context.applicationContext)
 
     fun schedule(kind: String, itemId: Long, dueAtMillis: Long) {
-        require(kind in setOf(KIND_ENGLISH, KIND_RECITATION, KIND_VOCABULARY, KIND_MISTAKE))
+        require(kind in setOf(KIND_ENGLISH, KIND_RECITATION, KIND_VOCABULARY, KIND_MISTAKE, KIND_ROLLING_BLOCK))
         val name = workName(kind, itemId)
         val delay = dueAtMillis - System.currentTimeMillis()
         if (itemId <= 0L || delay <= 0L) {
@@ -43,5 +43,6 @@ class LearningReviewReminderScheduler(context: Context) {
         const val KIND_RECITATION = "RECITATION"
         const val KIND_VOCABULARY = "VOCABULARY"
         const val KIND_MISTAKE = "MISTAKE"
+        const val KIND_ROLLING_BLOCK = "ROLLING_BLOCK"
     }
 }

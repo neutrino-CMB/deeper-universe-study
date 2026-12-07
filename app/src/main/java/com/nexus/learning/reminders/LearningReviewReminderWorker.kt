@@ -63,6 +63,14 @@ class LearningReviewReminderWorker(
                 title = "错题回炉到期 · ${mistake.subject}"
                 body = mistake.title
             }
+            LearningReviewReminderScheduler.KIND_ROLLING_BLOCK -> {
+                val block = database.rollingStudyBlockDao().getById(itemId)
+                    ?: return@withContext Result.success()
+                if (block.isPaused || block.mastery == "MASTERED") return@withContext Result.success()
+                dueAtMillis = block.nextDueAtMillis ?: 0L
+                title = "滚动学习到期 · ${block.subject}"
+                body = block.title + if (block.detail.isBlank()) "" else " · ${block.detail}"
+            }
             else -> return@withContext Result.failure()
         }
 
@@ -117,10 +125,10 @@ class LearningReviewReminderWorker(
                 manager.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_ID,
-                        "英语与语文复习",
+                        "学习复习提醒",
                         NotificationManager.IMPORTANCE_DEFAULT
                     ).apply {
-                        description = "提醒你进行英语主动回忆和古诗文复测。"
+                        description = "提醒你进行英语、语文、错题和长期专题复测。"
                     }
                 )
             }
