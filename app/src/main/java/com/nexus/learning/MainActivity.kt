@@ -630,14 +630,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onAddMemory = { category, title, content ->
                         lifecycleScope.launch {
-                            memoryDao.insert(
-                                LearningMemoryEntity(
-                                    category = category,
-                                    title = title,
-                                    content = content
-                                )
-                            )
+                            memoryDao.insert(LearningMemoryEntity(category = category, title = title, content = content))
                         }
+                    },
+                    onUpdateMemory = { entry ->
+                        lifecycleScope.launch { memoryDao.update(entry.copy(updatedAtMillis = System.currentTimeMillis())) }
+                    },
+                    onDeleteMemory = { entry ->
+                        lifecycleScope.launch { memoryDao.delete(entry) }
                     },
                     savedProviderIds = savedProviderIds,
                     providerModelIds = providerModelIds,
@@ -726,6 +726,8 @@ private fun NexusApp(
     onDeleteMistake: (MistakeEntity) -> Unit,
     onExportMistakes: () -> Unit,
     onAddMemory: (String, String, String) -> Unit,
+    onUpdateMemory: (LearningMemoryEntity) -> Unit,
+    onDeleteMemory: (LearningMemoryEntity) -> Unit,
     sixWeekGoals: List<SixWeekGoalEntity>,
     goalProgressLogs: List<GoalProgressLogEntity>,
     goalSubtopics: List<GoalSubtopicEntity>,
@@ -850,7 +852,9 @@ private fun NexusApp(
                 )
                 Page.MEMORY -> MemoryScreen(
                     entries = memoryEntries,
-                    onAddMemory = onAddMemory
+                    onAddMemory = onAddMemory,
+                    onUpdateMemory = onUpdateMemory,
+                    onDeleteMemory = onDeleteMemory
                 )
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
@@ -1535,18 +1539,43 @@ private fun MistakeScreen(
 @Composable
 private fun MemoryScreen(
     entries: List<LearningMemoryEntity>,
-    onAddMemory: (String, String, String) -> Unit
+    onAddMemory: (String, String, String) -> Unit,
+    onUpdateMemory: (LearningMemoryEntity) -> Unit,
+    onDeleteMemory: (LearningMemoryEntity) -> Unit
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<LearningMemoryEntity?>(null) }
+    var deletingEntry by remember { mutableStateOf<LearningMemoryEntity?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("学习策略") }
     var title by rememberSaveable { mutableStateOf("") }
     var content by rememberSaveable { mutableStateOf("") }
+    val visibleEntries = entries.filter {
+        val query = searchQuery.trim()
+        query.isBlank() || it.title.contains(query, true) ||
+            it.content.contains(query, true) || it.category.contains(query, true) ||
+            it.tags.contains(query, true)
+    }
+    fun beginEdit(entry: LearningMemoryEntity) {
+        editingEntry = entry
+        category = entry.category
+        title = entry.title
+        content = entry.content
+        showDialog = true
+    }
+    fun closeEditor() {
+        showDialog = false
+        editingEntry = null
+        category = "学习策略"
+        title = ""
+        content = ""
+    }
 
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF10233B), Space, Space)))
             .padding(horizontal = 20.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -1555,23 +1584,33 @@ private fun MemoryScreen(
                 Text("学习知识库", color = Muted, fontSize = 9.sp)
             }
             Text("＋ 添加记录", color = Ice, fontSize = 11.sp,
-                modifier = Modifier.clickable { showDialog = true })
+                modifier = Modifier.clickable { closeEditor(); showDialog = true })
         }
         Text("保存真正重要的知识。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("已保存 ${entries.size} 条学习记录", color = Muted, fontSize = 11.sp)
+        OutlinedTextField(
+            value = searchQuery, onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text("搜索标题、内容或分类…", color = Muted) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Ice, unfocusedBorderColor = Color(0xFF31465E),
+                focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Ice
+            )
+        )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            if (entries.isEmpty()) {
+            if (visibleEntries.isEmpty()) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = Panel),
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "这里可以保存学习策略、阶段目标、薄弱点和你希望 NEXUS 记住的学习偏好。",
+                            if (entries.isEmpty()) "这里可以保存学习策略、阶段目标、薄弱点和你希望 NEXUS 记住的学习偏好。"
+                            else "没有找到匹配的学习记录。",
                             Modifier.padding(17.dp), color = Muted, fontSize = 12.sp, lineHeight = 20.sp
                         )
                     }
                 }
             } else {
-                items(entries, key = { it.id }) { entry ->
+                items(visibleEntries, key = { it.id }) { entry ->
                     Card(colors = CardDefaults.cardColors(containerColor = Panel),
                         shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(15.dp),
@@ -1579,6 +1618,10 @@ private fun MemoryScreen(
                             Text(entry.category, color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text(entry.title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(entry.content, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { beginEdit(entry) }) { Text("编辑", color = Ice, fontSize = 10.sp) }
+                                TextButton(onClick = { deletingEntry = entry }) { Text("删除", color = Color(0xFFFF9BA8), fontSize = 10.sp) }
+                            }
                         }
                     }
                 }
@@ -1588,9 +1631,9 @@ private fun MemoryScreen(
 
     if (showDialog) {
         AlertDialog(
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = { closeEditor() },
             containerColor = Panel,
-            title = { Text("保存一条学习记忆", color = Ink, fontWeight = FontWeight.Bold) },
+            title = { Text(if (editingEntry == null) "保存一条学习记忆" else "编辑学习记忆", color = Ink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
@@ -1598,26 +1641,32 @@ private fun MemoryScreen(
                 ) {
                     OutlinedTextField(category, { category = it }, label = { Text("分类") }, singleLine = true)
                     OutlinedTextField(title, { title = it }, label = { Text("标题") }, singleLine = true)
-                    OutlinedTextField(
-                        content, { content = it }, label = { Text("内容") },
-                        minLines = 3, maxLines = 5
-                    )
+                    OutlinedTextField(content, { content = it }, label = { Text("内容") }, minLines = 3, maxLines = 5)
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = title.isNotBlank() && content.isNotBlank(),
-                    onClick = {
-                        onAddMemory(category.trim(), title.trim(), content.trim())
-                        title = ""
-                        content = ""
-                        showDialog = false
-                    }
-                ) { Text("保存", color = Ice) }
+                TextButton(enabled = title.isNotBlank() && content.isNotBlank(), onClick = {
+                    val existing = editingEntry
+                    if (existing == null) onAddMemory(category.trim(), title.trim(), content.trim())
+                    else onUpdateMemory(existing.copy(category = category.trim(), title = title.trim(), content = content.trim()))
+                    closeEditor()
+                }) { Text("保存", color = Ice) }
             },
-            dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("取消", color = Muted) }
-            }
+            dismissButton = { TextButton(onClick = { closeEditor() }) { Text("取消", color = Muted) } }
+        )
+    }
+    if (deletingEntry != null) {
+        AlertDialog(
+            onDismissRequest = { deletingEntry = null },
+            containerColor = Panel,
+            title = { Text("删除这条学习记忆？", color = Ink) },
+            text = { Text("删除后无法从知识库恢复。", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = { deletingEntry?.let(onDeleteMemory); deletingEntry = null }) {
+                    Text("确认删除", color = Color(0xFFFF9BA8))
+                }
+            },
+            dismissButton = { TextButton(onClick = { deletingEntry = null }) { Text("保留", color = Ice) } }
         )
     }
 }
