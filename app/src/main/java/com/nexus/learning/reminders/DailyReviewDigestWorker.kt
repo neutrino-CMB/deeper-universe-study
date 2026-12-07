@@ -15,6 +15,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.nexus.learning.MainActivity
 import com.nexus.learning.data.local.NexusDatabase
+import com.nexus.learning.domain.review.DailyReviewDigestPlanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -32,28 +33,32 @@ class DailyReviewDigestWorker(
 
         val database = NexusDatabase.getInstance(applicationContext)
         val now = System.currentTimeMillis()
-        val goals = database.sixWeekGoalDao().getAllOnce().count { it.nextReviewAtMillis <= now }
-        val words = database.vocabularyDao().getAllOnce().count { it.dueAtMillis <= now }
-        val english = database.languageItemDao().getAllOnce().count { it.dueAtMillis <= now }
-        val recitation = database.recitationSegmentDao().getAllOnce().count { it.nextReviewAtMillis <= now }
-        val mistakes = database.mistakeDao().getAllOnce().count {
-            it.nextReviewAtMillis == null || it.nextReviewAtMillis <= now
-        }
-        val overdueTasks = database.studyTaskDao().getAllOnce().count { task ->
-            !task.isCompleted && task.status != "DEFERRED" &&
-                task.scheduledAtMillis + task.durationMinutes.coerceAtLeast(0) * 60_000L <= now
-        }
-        val total = goals + words + english + recitation + mistakes + overdueTasks
-        if (total == 0) return@withContext Result.success()
+        val digest = DailyReviewDigestPlanner.plan(
+            nowMillis = now,
+            goalDueAtMillis = database.sixWeekGoalDao().getAllOnce().map { it.nextReviewAtMillis },
+            vocabularyDueAtMillis = database.vocabularyDao().getAllOnce().map { it.dueAtMillis },
+            englishDueAtMillis = database.languageItemDao().getAllOnce().map { it.dueAtMillis },
+            recitationDueAtMillis = database.recitationSegmentDao().getAllOnce().map { it.nextReviewAtMillis },
+            mistakeDueAtMillis = database.mistakeDao().getAllOnce().map { it.nextReviewAtMillis },
+            tasks = database.studyTaskDao().getAllOnce().map {
+                DailyReviewDigestPlanner.TaskCandidate(
+                    scheduledAtMillis = it.scheduledAtMillis,
+                    durationMinutes = it.durationMinutes,
+                    isCompleted = it.isCompleted,
+                    status = it.status
+                )
+            }
+        )
+        if (digest.total == 0) return@withContext Result.success()
 
         createNotificationChannel(applicationContext)
         val parts = buildList {
-            if (goals > 0) add("六周目标 $goals")
-            if (words > 0) add("单词 $words")
-            if (english > 0) add("英语材料 $english")
-            if (recitation > 0) add("古诗文 $recitation")
-            if (mistakes > 0) add("错题 $mistakes")
-            if (overdueTasks > 0) add("逾期日程 $overdueTasks")
+            if (digest.goals > 0) add("六周目标 ${digest.goals}")
+            if (digest.vocabulary > 0) add("单词 ${digest.vocabulary}")
+            if (digest.english > 0) add("英语材料 ${digest.english}")
+            if (digest.recitation > 0) add("古诗文 ${digest.recitation}")
+            if (digest.mistakes > 0) add("错题 ${digest.mistakes}")
+            if (digest.overdueTasks > 0) add("逾期日程 ${digest.overdueTasks}")
         }
         val body = parts.joinToString("  ·  ")
         return@withContext try {
