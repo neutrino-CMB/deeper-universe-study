@@ -58,6 +58,7 @@ internal fun SixWeekGoalsScreen(
     var masteryLevel by rememberSaveable { mutableStateOf("模糊") }
     var reviewNote by rememberSaveable { mutableStateOf("") }
     var selectedGoalId by rememberSaveable { mutableLongStateOf(0L) }
+    var editingGoalId by rememberSaveable { mutableLongStateOf(0L) }
     var selectedSubtopicId by rememberSaveable { mutableLongStateOf(0L) }
     var subtopicTitle by rememberSaveable { mutableStateOf("") }
     var subtopicDetail by rememberSaveable { mutableStateOf("") }
@@ -84,6 +85,21 @@ internal fun SixWeekGoalsScreen(
     }
     val due = goals.count { it.nextReviewAtMillis <= now }
     val dateFormat = remember { SimpleDateFormat("M月d日", Locale.SIMPLIFIED_CHINESE) }
+    fun resetGoalEditor() {
+        editingGoalId = 0L
+        subject = "数学"; module = ""; target = ""; baseline = ""; weakPoints = ""
+        priority = "HIGH"; progressUnit = "个"; totalTarget = ""; weeklyTarget = ""
+        showEditor = true
+    }
+    fun editGoal(goal: SixWeekGoalEntity) {
+        editingGoalId = goal.id
+        subject = goal.subject; module = goal.module; target = goal.target
+        baseline = goal.baseline; weakPoints = goal.weakPoints; priority = goal.priority
+        progressUnit = goal.progressUnit
+        totalTarget = goal.totalTargetCount.takeIf { it > 0 }?.toString().orEmpty()
+        weeklyTarget = goal.weeklyTargetCount.takeIf { it > 0 }?.toString().orEmpty()
+        showEditor = true
+    }
 
     Column(
         Modifier.fillMaxSize().background(GoalSpace).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -95,7 +111,7 @@ internal fun SixWeekGoalsScreen(
                 Text("MISSION / 42 DAYS", color = GoalMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 Text("六周目标", color = GoalInk, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
             }
-            TextButton(onClick = { showEditor = true }) { Text("＋ 新目标", color = GoalIce) }
+            TextButton(onClick = { resetGoalEditor() }) { Text("＋ 新目标", color = GoalIce) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GoalMetric("目标板块", goals.size.toString())
@@ -107,7 +123,7 @@ internal fun SixWeekGoalsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("先把六周目标放进来", color = GoalInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("按科目拆成具体板块，设置可量化的完成目标。", color = GoalMuted, fontSize = 11.sp)
-                    Button(onClick = { showEditor = true }, colors = ButtonDefaults.buttonColors(containerColor = GoalIce, contentColor = GoalSpace)) {
+                    Button(onClick = { resetGoalEditor() }, colors = ButtonDefaults.buttonColors(containerColor = GoalIce, contentColor = GoalSpace)) {
                         Text("录入第一个板块")
                     }
                 }
@@ -129,8 +145,13 @@ internal fun SixWeekGoalsScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("${goal.subject}  /  ${goal.module}", color = GoalInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(if (goal.priority == "HIGH") "优先" else if (goal.priority == "MEDIUM") "常规" else "低优先",
-                                    color = if (goal.priority == "HIGH") GoalIce else GoalMuted, fontSize = 10.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (goal.priority == "HIGH") "优先" else if (goal.priority == "MEDIUM") "常规" else "低优先",
+                                        color = if (goal.priority == "HIGH") GoalIce else GoalMuted, fontSize = 10.sp)
+                                    TextButton(onClick = { editGoal(goal) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                        Text("编辑", color = GoalIce, fontSize = 10.sp)
+                                    }
+                                }
                             }
                             Text("六周目标：${goal.target}", color = GoalInk, fontSize = 12.sp)
                             if (totalTargetValue > 0) {
@@ -355,7 +376,7 @@ internal fun SixWeekGoalsScreen(
         AlertDialog(
             onDismissRequest = { showEditor = false },
             containerColor = GoalPanel,
-            title = { Text("新增六周目标板块", color = GoalInk) },
+            title = { Text(if (editingGoalId > 0L) "编辑六周目标板块" else "新增六周目标板块", color = GoalInk) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,14 +402,26 @@ internal fun SixWeekGoalsScreen(
             },
             confirmButton = {
                 TextButton(enabled = subject.isNotBlank() && module.isNotBlank() && target.isNotBlank(), onClick = {
-                    onAddGoal(subject.trim(), module.trim(), target.trim(), baseline.trim(), weakPoints.trim(), priority,
-                        progressUnit.trim().ifBlank { "次" }, totalTarget.toIntOrNull() ?: 0, weeklyTarget.toIntOrNull() ?: 0)
+                    val unit = progressUnit.trim().ifBlank { "次" }
+                    val total = totalTarget.toIntOrNull() ?: 0
+                    val weekly = weeklyTarget.toIntOrNull() ?: 0
+                    val existing = goals.firstOrNull { it.id == editingGoalId }
+                    if (existing != null) {
+                        onUpdateGoal(existing.copy(
+                            subject = subject.trim(), module = module.trim(), target = target.trim(),
+                            baseline = baseline.trim(), weakPoints = weakPoints.trim(), priority = priority,
+                            progressUnit = unit, totalTargetCount = total, weeklyTargetCount = weekly,
+                            updatedAtMillis = System.currentTimeMillis()
+                        ))
+                    } else {
+                        onAddGoal(subject.trim(), module.trim(), target.trim(), baseline.trim(), weakPoints.trim(), priority,
+                            unit, total, weekly)
+                    }
+                    resetGoalEditor()
                     showEditor = false
-                    module = ""; target = ""; baseline = ""; weakPoints = ""; priority = "HIGH"
-                    progressUnit = "个"; totalTarget = ""; weeklyTarget = ""
-                }) { Text("保存目标", color = GoalIce) }
+                }) { Text(if (editingGoalId > 0L) "保存修改" else "保存目标", color = GoalIce) }
             },
-            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("取消", color = GoalMuted) } }
+            dismissButton = { TextButton(onClick = { showEditor = false; editingGoalId = 0L }) { Text("取消", color = GoalMuted) } }
         )
     }
 }
