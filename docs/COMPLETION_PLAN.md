@@ -16,7 +16,7 @@ This plan defines what "feature-complete for a first usable study build" means. 
 
 | Package | Remaining work | Estimate |
 |---|---|---:|
-| P0 Build integrity | <badge>Green on 2026-12-07</badge> Latest unit tests and Debug APK build passed; artifact uploaded | Complete for current branch head |
+| P0 Build integrity | GREEN (2026-12-07) Latest unit tests and Debug APK build passed; artifact uploaded | Complete for current branch head |
 | P1 Planning completion | Reorder tasks, free-time/workload checks, approval-based rescheduling, recurring-task polish, configurable reminder lead time and quiet hours. Rolling-study due items now join the unified review queue and WorkManager reminders | 3–5 h |
 | P2 Exam analysis | Persistent paper and per-question entry, score/loss summaries, knowledge-point and error-cause aggregation are implemented. Remaining: edit flows, subject-level summaries, and links from findings to six-week goals and mistake review | 2–4 h |
 | P3 Subject workflows | Mathematics error taxonomy and variant practice; physics model/diagram/derivation checks; chemistry reaction/experiment reasoning; biology process/concept/experiment recall; Chinese comprehension response structures | 6–10 h |
