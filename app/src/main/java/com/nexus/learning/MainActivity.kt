@@ -896,6 +896,7 @@ private fun NexusApp(
                     dailyReviews = dailyReviews,
                     weeklyReviews = weeklyReviews,
                     sixWeekGoals = sixWeekGoals,
+                    rollingBlocks = rollingBlocks,
                     words = words,
                     languageItems = languageItems,
                     recitationSegments = recitationSegments,
@@ -906,6 +907,8 @@ private fun NexusApp(
                     onOpenRecitation = { page = Page.RECITATION },
                     onOpenMistakes = { page = Page.MISTAKES },
                     onOpenMemory = { page = Page.MEMORY },
+                    onOpenRolling = { page = Page.ROLLING },
+                    onOpenExams = { page = Page.EXAMS },
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
@@ -1802,6 +1805,7 @@ private fun PlanScreen(
     dailyReviews: List<DailyReviewEntity>,
     weeklyReviews: List<WeeklyReviewEntity>,
     sixWeekGoals: List<SixWeekGoalEntity>,
+    rollingBlocks: List<RollingStudyBlockEntity>,
     words: List<VocabularyEntity>,
     languageItems: List<LanguageItemEntity>,
     recitationSegments: List<RecitationSegmentEntity>,
@@ -1812,6 +1816,8 @@ private fun PlanScreen(
     onOpenRecitation: () -> Unit,
     onOpenMistakes: () -> Unit,
     onOpenMemory: () -> Unit,
+    onOpenRolling: () -> Unit,
+    onOpenExams: () -> Unit,
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
@@ -1917,6 +1923,10 @@ private fun PlanScreen(
     val dueMistakes = remember(mistakes, clockNow) {
         mistakes.count { it.nextReviewAtMillis == null || it.nextReviewAtMillis <= clockNow }
     }
+    val dueRollingBlocks = remember(rollingBlocks, clockNow) {
+        rollingBlocks.filterNot { it.isPaused || it.mastery == "MASTERED" }
+            .filter { it.nextDueAtMillis == null || it.nextDueAtMillis <= clockNow }
+    }
 
     Column(
         Modifier.fillMaxSize()
@@ -1940,10 +1950,11 @@ private fun PlanScreen(
                     TextButton(onClick = onOpenMistakes, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("错题本", color = Ice, fontSize = 10.sp) }
                     TextButton(onClick = onOpenMemory, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("知识库", color = Ice, fontSize = 10.sp) }
                     TextButton(onClick = onOpenAgent, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("AI 对话", color = Ice, fontSize = 10.sp) }
+                    TextButton(onClick = onOpenExams, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("试卷分析", color = Ice, fontSize = 10.sp) }
                 }
             }
         }
-        if (dueReviewGoals.isNotEmpty() || dueWords > 0 || dueLanguageItems > 0 || dueRecitationSegments > 0 || dueMistakes > 0) {
+        if (dueReviewGoals.isNotEmpty() || dueRollingBlocks.isNotEmpty() || dueWords > 0 || dueLanguageItems > 0 || dueRecitationSegments > 0 || dueMistakes > 0) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF30283A)),
                 shape = RoundedCornerShape(15.dp),
@@ -1962,6 +1973,19 @@ private fun PlanScreen(
                                 if (dueReviewGoals.size > 3) Text("另有 ${dueReviewGoals.size - 3} 个板块", color = Muted, fontSize = 9.sp)
                             }
                             TextButton(onClick = onOpenGoals) { Text("去复测 ›", color = Ice, fontSize = 10.sp) }
+                        }
+                    }
+                    if (dueRollingBlocks.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("滚动专题 · ${dueRollingBlocks.size} 个", color = Ink, fontSize = 11.sp)
+                                dueRollingBlocks.take(3).forEach { item ->
+                                    Text("• ${item.subject} / ${item.title}", color = Muted, fontSize = 10.sp, maxLines = 1)
+                                }
+                                if (dueRollingBlocks.size > 3) Text("另有 ${dueRollingBlocks.size - 3} 个板块", color = Muted, fontSize = 9.sp)
+                            }
+                            TextButton(onClick = onOpenRolling) { Text("去学习 ›", color = Ice, fontSize = 10.sp) }
                         }
                     }
                     if (dueWords > 0) {
