@@ -95,7 +95,7 @@ private val Muted = Color(0xFF91A7BE)
 private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
-    HOME("总览", "⌂"), PLAN("日程", "▦"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
+    HOME("今日", "⌂"), PLAN("时间轴", "◷"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
     AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("六周目标", "◎")
 }
 
@@ -742,7 +742,7 @@ private fun NexusApp(
     onDeleteProviderKey: (String) -> Unit,
     onTestProvider: suspend (String, String, String) -> String
 ) {
-    var page by rememberSaveable { mutableStateOf(Page.PLAN) }
+    var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var showProviderSettings by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Space)) {
         Box(Modifier.weight(1f)) {
@@ -758,17 +758,17 @@ private fun NexusApp(
                     onTestConnection = onTestProvider
                 )
             } else when (page) {
-                Page.HOME -> HomeScreen(
+                Page.HOME -> HomeDashboardScreen(
                     tasks = tasks,
                     studySessions = studySessions,
-                    words = words,
-                    mistakes = mistakes,
-                    examDateMillis = examDateMillis,
-                    onSaveExamDate = onSaveExamDate,
-                    onToggle = onToggleTask,
-                    onAddTask = onAddTask,
-                    onNavigate = { page = it },
-                    onOpenProviders = { showProviderSettings = true }
+                    chatMessages = chatMessages,
+                    providers = ProviderCatalog.presets.filter { it.id in savedProviderIds },
+                    selectedProviderId = selectedProviderId,
+                    onSendMessage = onSendAgentMessage,
+                    onOpenChat = { page = Page.AGENT },
+                    onOpenProviderSettings = { showProviderSettings = true },
+                    onOpenTimeline = { page = Page.PLAN },
+                    onOpenGoals = { page = Page.GOALS }
                 )
                 Page.PLAN -> PlanScreen(
                     tasks = tasks,
@@ -863,7 +863,7 @@ private fun NexusApp(
             }
         }
         if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            listOf(Page.HOME, Page.PLAN, Page.LANGUAGE, Page.RECITATION, Page.GOALS).forEach { item ->
+            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.LANGUAGE, Page.RECITATION).forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },
