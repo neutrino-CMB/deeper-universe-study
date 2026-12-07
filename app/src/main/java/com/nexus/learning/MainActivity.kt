@@ -55,6 +55,7 @@ import com.nexus.learning.data.local.GoalProgressLogEntity
 import com.nexus.learning.data.local.GoalSubtopicEntity
 import com.nexus.learning.data.local.SubtopicActivityEntity
 import com.nexus.learning.data.local.GoalReviewLogEntity
+import com.nexus.learning.data.local.RollingStudyBlockEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -96,7 +97,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("今日", "⌂"), PLAN("时间轴", "◷"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
-    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎")
+    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎"), ROLLING("滚动", "↻")
 }
 
 class MainActivity : ComponentActivity() {
@@ -221,6 +222,7 @@ class MainActivity : ComponentActivity() {
             val goalSubtopics by goalSubtopicDao.observeAll().collectAsState(initial = emptyList())
             val subtopicActivities by subtopicActivityDao.observeAll().collectAsState(initial = emptyList())
             val goalReviewLogs by goalReviewLogDao.observeAll().collectAsState(initial = emptyList())
+            val rollingBlocks by database.rollingStudyBlockDao().observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -252,6 +254,15 @@ class MainActivity : ComponentActivity() {
                     goalSubtopics = goalSubtopics,
                     subtopicActivities = subtopicActivities,
                     goalReviewLogs = goalReviewLogs,
+                    rollingBlocks = rollingBlocks,
+                    onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch { database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(subject = subject, title = title, detail = detail, rotationIntervalDays = interval)) } },
+                    onUpdateRollingBlock = { block -> lifecycleScope.launch { database.rollingStudyBlockDao().update(block.copy(updatedAtMillis = System.currentTimeMillis())) } },
+                    onDeleteRollingBlock = { block -> lifecycleScope.launch { database.rollingStudyBlockDao().delete(block) } },
+                    onRecordRollingCycle = { block, mastery -> lifecycleScope.launch {
+                        val now = System.currentTimeMillis()
+                        val interval = when (mastery) { "NEEDS_REVIEW" -> 1; "DEVELOPING" -> maxOf(1, block.rotationIntervalDays / 2); "SOLID" -> block.rotationIntervalDays; "MASTERED" -> minOf(30, block.rotationIntervalDays * 2); else -> 1 }
+                        database.rollingStudyBlockDao().update(block.copy(lastStudiedAtMillis = now, nextDueAtMillis = now + interval * 86_400_000L, completedCycles = block.completedCycles + 1, mastery = mastery, updatedAtMillis = now))
+                    } },
                     onAddGoalSubtopic = { goalId, title, detail -> lifecycleScope.launch { goalSubtopicDao.insert(GoalSubtopicEntity(goalId = goalId, title = title, detail = detail)) } },
                     onAddSubtopicActivity = { subtopicId, sourceType, sourceTitle -> lifecycleScope.launch { subtopicActivityDao.insert(SubtopicActivityEntity(subtopicId = subtopicId, sourceType = sourceType, sourceTitle = sourceTitle)) } },
                     onToggleSubtopicActivity = { activity -> lifecycleScope.launch { val done = !activity.isCompleted; subtopicActivityDao.update(activity.copy(isCompleted = done, completedAtMillis = if (done) System.currentTimeMillis() else null, updatedAtMillis = System.currentTimeMillis())) } },
@@ -749,6 +760,11 @@ private fun NexusApp(
     goalSubtopics: List<GoalSubtopicEntity>,
     subtopicActivities: List<SubtopicActivityEntity>,
     goalReviewLogs: List<GoalReviewLogEntity>,
+    rollingBlocks: List<RollingStudyBlockEntity>,
+    onAddRollingBlock: (String, String, String, Int) -> Unit,
+    onUpdateRollingBlock: (RollingStudyBlockEntity) -> Unit,
+    onDeleteRollingBlock: (RollingStudyBlockEntity) -> Unit,
+    onRecordRollingCycle: (RollingStudyBlockEntity, String) -> Unit,
     onAddGoalSubtopic: (Long, String, String) -> Unit,
     onAddSubtopicActivity: (Long, String, String) -> Unit,
     onToggleSubtopicActivity: (SubtopicActivityEntity) -> Unit,
@@ -873,6 +889,7 @@ private fun NexusApp(
                     onUpdateMemory = onUpdateMemory,
                     onDeleteMemory = onDeleteMemory
                 )
+                Page.ROLLING -> RollingStudyScreen(blocks = rollingBlocks, onAdd = onAddRollingBlock, onUpdate = onUpdateRollingBlock, onDelete = onDeleteRollingBlock, onRecordCycle = onRecordRollingCycle)
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
                     progressLogs = goalProgressLogs,
@@ -890,7 +907,7 @@ private fun NexusApp(
             }
         }
         if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.LANGUAGE, Page.RECITATION).forEach { item ->
+            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.ROLLING, Page.LANGUAGE, Page.RECITATION).forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },
