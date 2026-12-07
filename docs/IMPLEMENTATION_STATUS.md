@@ -2,7 +2,9 @@
 
 ## Implemented in repository
 
-- Native Android Kotlin / Jetpack Compose application scaffold and deep-space design.
+- Native Android Kotlin / Jetpack Compose application scaffold and deep-space glass design.
+- Home dashboard opens on launch, with a collapsible next-hour task preview, daily progress metrics, quick task creation, and an embedded AI message composer.
+- Full weekly timeline and six-week goals remain separate workspaces; long-term goals are labeled separately from daily planning.
 - Primary bottom navigation for Home, Plan, English, Chinese recitation, and Six-week goals; the Plan screen also provides always-visible shortcuts to Words, Mistakes, Learning Memory, and AI chat.
 - Room database with tables and DAOs for study tasks, vocabulary, mistakes, learning memory, and vocabulary review logs.
 - Home task creation with date/time selection, persisted completion state, and today's task progress.
@@ -12,7 +14,7 @@
 - English materials can be browsed as a full library, edited, and deleted; deleting a record also cancels its scheduled reminder.
 - Chinese recitation requires a typed phrase attempt before revealing the original text and recording a mastery grade.
 - Chinese recitation passages split into phrase segments, blind recall, mastery grades, and 1 / 3 / 7 / 14-day review intervals.
-- Mistake notebook create/list flow for subject, title, question/error notes, and analysis.
+- Mistake notebook supports create, edit, subject filtering, and confirmed deletion while preserving review history when editing.
 - Mistake practice-paper PDF export with one question per page, handwritten answer space, and a separate reference-answer / analysis section; PDF can be shared to a print or file app.
 - Learning-memory create/list flow with category, title, and content; a persistent quick entry is available from the Plan screen.
 - Public API profiles and provider catalog for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
@@ -25,7 +27,7 @@
 
 - Duplicate / reorder tasks, free-time checks, workload capacity, and approved automatic rescheduling.
 - Vocabulary bulk import, spelling/listening/pronunciation practice, example management, and review analytics.
-- Mistake editing/deletion, image capture/attachments, OCR, tag editor, and knowledge-point linking.
+- Mistake image capture/attachments, OCR, advanced tag editor, and knowledge-point linking.
 - Learning-memory editing, deletion, search, and AI-assisted retrieval.
 - Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
 - Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
@@ -145,3 +147,13 @@ Implemented on `feat/chinese-weekly-planner` (PR #4):
 - Room schema version 10 adds `six_week_goals` with subject, module, target, baseline, weak points, priority, six-week date range, next review timestamp, last review timestamp, and review note.
 - Migration 9 → 10 is additive and preserves existing study records.
 - This is a data foundation only: goal-entry UI, review-result workflow, daily review digest notifications, printable mistake-paper generation, and periodic retest scheduling remain to be implemented and validated.
+
+
+## Home dashboard and mistake notebook update — 2026-12-07
+
+- Home is the fresh launch destination. The dashboard summarizes today's completion and actual study time, then shows a collapsible preview of active tasks and tasks whose time window intersects the next hour.
+- A glass-style panel embeds the AI composer directly below the timeline preview. Full-screen chat remains available for longer conversations and provider selection.
+- Quick task creation supports title, subject, date, time, and estimated duration.
+- The full weekly timeline and six-week goal workspace remain separate destinations.
+- Mistake records now support editing, subject filtering, and confirmed deletion. Editing preserves review count and next-review scheduling metadata.
+- Latest successful CI before this update: run 47812077639, including unit tests, debug APK build, and artifact upload. The newest mistake-management commit requires its own CI validation.

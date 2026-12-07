@@ -14,6 +14,8 @@ Last updated: 2026-12-06
 - [x] Native Kotlin / Jetpack Compose application
 - [x] Room persistence for core learning records
 - [x] Home dashboard and bottom navigation
+- [x] Home dashboard with collapsible next-hour task preview and embedded AI chat composer
+- [x] Full weekly timeline and separate six-week goal workspace
 - [x] GitHub Actions debug APK workflow
 - [ ] Install and smoke-test on the target device, including HarmonyOS compatibility
 
@@ -68,6 +70,7 @@ Last updated: 2026-12-06
 - [x] Cross-week retention queue for previously studied modules and due mastery reviews
 - [x] Subject/module weak-point records with mastery outcomes and next review dates
 - [x] Generate print-ready mistake practice PDFs with dedicated answer space and a separate reference-answer / analysis section
+- [x] Mistake records can be edited, filtered by subject, and deleted with confirmation
 - [ ] Classical Chinese comprehension dictation and detailed error analytics
 
 
