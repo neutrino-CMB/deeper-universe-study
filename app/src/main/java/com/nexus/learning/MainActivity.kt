@@ -57,6 +57,8 @@ import com.nexus.learning.data.local.SubtopicActivityEntity
 import com.nexus.learning.data.local.GoalReviewLogEntity
 import com.nexus.learning.data.local.RollingStudyBlockEntity
 import com.nexus.learning.data.local.RollingStudyReviewLogEntity
+import com.nexus.learning.data.local.ExamPaperEntity
+import com.nexus.learning.data.local.ExamQuestionEntity
 import com.nexus.learning.ai.LocalCredentialVault
 import com.nexus.learning.ai.AgentProfileStore
 import com.nexus.learning.ai.AgentChatClient
@@ -98,7 +100,7 @@ private val Mint = Color(0xFF7DDDB0)
 
 private enum class Page(val label: String, val glyph: String) {
     HOME("今日", "⌂"), PLAN("时间轴", "◷"), WORDS("词汇", "文"), LANGUAGE("英语", "A"), RECITATION("语文", "诗"),
-    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎"), ROLLING("滚动", "↻")
+    AGENT("AI巩固", "✦"), MISTAKES("错题", "✎"), MEMORY("知识库", "◇"), GOALS("长期", "◎"), ROLLING("滚动", "↻"), EXAMS("试卷", "▤")
 }
 
 class MainActivity : ComponentActivity() {
@@ -239,6 +241,8 @@ class MainActivity : ComponentActivity() {
             val goalReviewLogs by goalReviewLogDao.observeAll().collectAsState(initial = emptyList())
             val rollingBlocks by database.rollingStudyBlockDao().observeAll().collectAsState(initial = emptyList())
             val rollingReviewLogs by database.rollingStudyReviewLogDao().observeAll().collectAsState(initial = emptyList())
+            val examPapers by database.examPaperDao().observeAll().collectAsState(initial = emptyList())
+            val examQuestions by database.examQuestionDao().observeAll().collectAsState(initial = emptyList())
             MaterialTheme {
                 NexusApp(
                     tasks = tasks,
@@ -272,6 +276,22 @@ class MainActivity : ComponentActivity() {
                     goalReviewLogs = goalReviewLogs,
                     rollingBlocks = rollingBlocks,
                     rollingReviewLogs = rollingReviewLogs,
+                    examPapers = examPapers,
+                    examQuestions = examQuestions,
+                    onAddExamPaper = { title, note -> lifecycleScope.launch {
+                        database.examPaperDao().insert(ExamPaperEntity(title = title, note = note))
+                    } },
+                    onDeleteExamPaper = { paper -> lifecycleScope.launch { database.examPaperDao().delete(paper) } },
+                    onAddExamQuestion = { paperId, title, type, maximum, earned, points, error, reflection ->
+                        lifecycleScope.launch {
+                            database.examQuestionDao().insert(ExamQuestionEntity(
+                                paperId = paperId, title = title, questionType = type,
+                                maxScore = maximum, earnedScore = earned,
+                                knowledgePointsText = points, errorType = error, reflection = reflection
+                            ))
+                        }
+                    },
+                    onDeleteExamQuestion = { question -> lifecycleScope.launch { database.examQuestionDao().delete(question) } },
                     onAddRollingBlock = { subject, title, detail, interval -> lifecycleScope.launch {
                         val dueAt = System.currentTimeMillis() + interval * 86_400_000L
                         val id = database.rollingStudyBlockDao().insert(RollingStudyBlockEntity(
@@ -815,6 +835,12 @@ private fun NexusApp(
     goalReviewLogs: List<GoalReviewLogEntity>,
     rollingBlocks: List<RollingStudyBlockEntity>,
     rollingReviewLogs: List<RollingStudyReviewLogEntity>,
+    examPapers: List<ExamPaperEntity>,
+    examQuestions: List<ExamQuestionEntity>,
+    onAddExamPaper: (String, String) -> Unit,
+    onDeleteExamPaper: (ExamPaperEntity) -> Unit,
+    onAddExamQuestion: (Long, String, String, Double, Double, String, String, String) -> Unit,
+    onDeleteExamQuestion: (ExamQuestionEntity) -> Unit,
     onAddRollingBlock: (String, String, String, Int) -> Unit,
     onUpdateRollingBlock: (RollingStudyBlockEntity) -> Unit,
     onDeleteRollingBlock: (RollingStudyBlockEntity) -> Unit,
@@ -943,6 +969,11 @@ private fun NexusApp(
                     onUpdateMemory = onUpdateMemory,
                     onDeleteMemory = onDeleteMemory
                 )
+                Page.EXAMS -> ExamAnalysisScreen(
+                    papers = examPapers, questions = examQuestions,
+                    onAddPaper = onAddExamPaper, onDeletePaper = onDeleteExamPaper,
+                    onAddQuestion = onAddExamQuestion, onDeleteQuestion = onDeleteExamQuestion
+                )
                 Page.ROLLING -> RollingStudyScreen(blocks = rollingBlocks, reviewLogs = rollingReviewLogs, onAdd = onAddRollingBlock, onUpdate = onUpdateRollingBlock, onDelete = onDeleteRollingBlock, onRecordCycle = onRecordRollingCycle)
                 Page.GOALS -> SixWeekGoalsScreen(
                     goals = sixWeekGoals,
@@ -961,7 +992,7 @@ private fun NexusApp(
             }
         }
         if (!showProviderSettings) NavigationBar(containerColor = Color(0xFF0D1929), contentColor = Muted) {
-            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.ROLLING, Page.LANGUAGE, Page.RECITATION).forEach { item ->
+            listOf(Page.HOME, Page.PLAN, Page.GOALS, Page.ROLLING, Page.EXAMS, Page.LANGUAGE, Page.RECITATION).forEach { item ->
                 NavigationBarItem(
                     selected = page == item,
                     onClick = { page = item },

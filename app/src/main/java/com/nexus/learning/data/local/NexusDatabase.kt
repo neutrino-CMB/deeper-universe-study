@@ -152,6 +152,39 @@ data class RollingStudyReviewLogEntity(
     val note: String = ""
 )
 
+@Entity(tableName = "exam_papers", indices = [Index(value = ["examAtMillis"])])
+data class ExamPaperEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String = "",
+    val examAtMillis: Long = System.currentTimeMillis(),
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "exam_questions",
+    foreignKeys = [ForeignKey(
+        entity = ExamPaperEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["paperId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["paperId"])]
+)
+data class ExamQuestionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val paperId: Long,
+    val title: String,
+    val questionType: String = "未分类",
+    val maxScore: Double,
+    val earnedScore: Double,
+    val knowledgePointsText: String = "",
+    val errorType: String = "未归因",
+    val reflection: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "study_tasks")
 data class StudyTaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -393,6 +426,36 @@ interface RollingStudyReviewLogDao {
 
     @Insert
     suspend fun insert(log: RollingStudyReviewLogEntity): Long
+}
+
+@Dao
+interface ExamPaperDao {
+    @Query("SELECT * FROM exam_papers ORDER BY examAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<ExamPaperEntity>>
+
+    @Insert
+    suspend fun insert(paper: ExamPaperEntity): Long
+
+    @Update
+    suspend fun update(paper: ExamPaperEntity)
+
+    @Delete
+    suspend fun delete(paper: ExamPaperEntity)
+}
+
+@Dao
+interface ExamQuestionDao {
+    @Query("SELECT * FROM exam_questions ORDER BY paperId ASC, id ASC")
+    fun observeAll(): Flow<List<ExamQuestionEntity>>
+
+    @Insert
+    suspend fun insert(question: ExamQuestionEntity): Long
+
+    @Update
+    suspend fun update(question: ExamQuestionEntity)
+
+    @Delete
+    suspend fun delete(question: ExamQuestionEntity)
 }
 
 @Dao
@@ -673,9 +736,11 @@ interface VocabularyReviewLogDao {
         SubtopicActivityEntity::class,
         GoalReviewLogEntity::class,
         RollingStudyBlockEntity::class,
-        RollingStudyReviewLogEntity::class
+        RollingStudyReviewLogEntity::class,
+        ExamPaperEntity::class,
+        ExamQuestionEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class NexusDatabase : RoomDatabase() {
@@ -698,6 +763,8 @@ abstract class NexusDatabase : RoomDatabase() {
     abstract fun goalReviewLogDao(): GoalReviewLogDao
     abstract fun rollingStudyBlockDao(): RollingStudyBlockDao
     abstract fun rollingStudyReviewLogDao(): RollingStudyReviewLogDao
+    abstract fun examPaperDao(): ExamPaperDao
+    abstract fun examQuestionDao(): ExamQuestionDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -959,6 +1026,15 @@ abstract class NexusDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS exam_papers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL, examAtMillis INTEGER NOT NULL, createdAtMillis INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_exam_papers_examAtMillis ON exam_papers(examAtMillis)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS exam_questions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, paperId INTEGER NOT NULL, title TEXT NOT NULL, questionType TEXT NOT NULL, maxScore REAL NOT NULL, earnedScore REAL NOT NULL, knowledgePointsText TEXT NOT NULL, errorType TEXT NOT NULL, reflection TEXT NOT NULL, createdAtMillis INTEGER NOT NULL, FOREIGN KEY(paperId) REFERENCES exam_papers(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_exam_questions_paperId ON exam_questions(paperId)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: NexusDatabase? = null
 
@@ -968,7 +1044,7 @@ abstract class NexusDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexusDatabase::class.java,
                     "nexus_learning.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { INSTANCE = it }
             }
     }
 }
