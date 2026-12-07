@@ -765,6 +765,7 @@ private fun NexusApp(
                     providers = ProviderCatalog.presets.filter { it.id in savedProviderIds },
                     selectedProviderId = selectedProviderId,
                     onSendMessage = onSendAgentMessage,
+                    onAddTask = onAddTask,
                     onOpenChat = { page = Page.AGENT },
                     onOpenProviderSettings = { showProviderSettings = true },
                     onOpenTimeline = { page = Page.PLAN },

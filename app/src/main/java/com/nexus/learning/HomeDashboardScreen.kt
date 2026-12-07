@@ -1,5 +1,8 @@
 package com.nexus.learning
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.learning.ai.ProviderPreset
@@ -44,6 +49,7 @@ internal fun HomeDashboardScreen(
     providers: List<ProviderPreset>,
     selectedProviderId: String,
     onSendMessage: suspend (String, String) -> Unit,
+    onAddTask: (String, String, Long, Int) -> Unit,
     onOpenChat: () -> Unit,
     onOpenProviderSettings: () -> Unit,
     onOpenTimeline: () -> Unit,
@@ -52,6 +58,13 @@ internal fun HomeDashboardScreen(
     var expanded by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var taskTitle by rememberSaveable { mutableStateOf("") }
+    var taskSubject by rememberSaveable { mutableStateOf("") }
+    var taskDuration by rememberSaveable { mutableStateOf("60") }
+    val context = LocalContext.current
+    val initialCalendar = remember { java.util.Calendar.getInstance() }
+    var taskCalendar by remember { mutableStateOf(initialCalendar.clone() as java.util.Calendar) }
     val scope = rememberCoroutineScope()
     val now = System.currentTimeMillis()
     val dateKey = SimpleDateFormat("yyyyMMdd", Locale.CHINA)
@@ -80,7 +93,7 @@ internal fun HomeDashboardScreen(
                 Text("N E X U S", color = DashIce, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(date, color = DashMuted, fontSize = 10.sp)
             }
-            TextButton(onClick = onOpenTimeline) { Text("完整时间轴 ↗", color = DashIce, fontSize = 10.sp) }
+            TextButton(onClick = { showAddDialog = true }) { Text("＋ 添加", color = DashIce, fontSize = 10.sp) }
             TextButton(onClick = onOpenProviderSettings) { Text("模型", color = DashMuted, fontSize = 10.sp) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -199,6 +212,58 @@ internal fun HomeDashboardScreen(
             }
         }
     }
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = Color(0xFF13263B),
+            title = { Text("添加学习任务", color = DashInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(taskTitle, { taskTitle = it }, label = { Text("任务内容") }, singleLine = true)
+                    OutlinedTextField(taskSubject, { taskSubject = it }, label = { Text("科目 / 分类") }, singleLine = true)
+                    OutlinedTextField(
+                        taskDuration, { taskDuration = it.filter(Char::isDigit).take(3) },
+                        label = { Text("预计用时（分钟）") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = {
+                            TimePickerDialog(context, { _, hour, minute ->
+                                taskCalendar = (taskCalendar.clone() as java.util.Calendar).apply {
+                                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                                    set(java.util.Calendar.MINUTE, minute)
+                                }
+                            }, taskCalendar.get(java.util.Calendar.HOUR_OF_DAY),
+                                taskCalendar.get(java.util.Calendar.MINUTE), true).show()
+                        }) { Text("选择时间", color = DashIce) }
+                        TextButton(onClick = {
+                            DatePickerDialog(context, { _, year, month, day ->
+                                taskCalendar = (taskCalendar.clone() as java.util.Calendar).apply {
+                                    set(java.util.Calendar.YEAR, year)
+                                    set(java.util.Calendar.MONTH, month)
+                                    set(java.util.Calendar.DAY_OF_MONTH, day)
+                                }
+                            }, taskCalendar.get(java.util.Calendar.YEAR),
+                                taskCalendar.get(java.util.Calendar.MONTH),
+                                taskCalendar.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                        }) { Text("选择日期", color = DashIce) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = taskTitle.isNotBlank(), onClick = {
+                    onAddTask(taskTitle.trim(), taskSubject.trim(), taskCalendar.timeInMillis,
+                        taskDuration.toIntOrNull()?.coerceAtLeast(5) ?: 60)
+                    taskTitle = ""
+                    taskSubject = ""
+                    taskDuration = "60"
+                    showAddDialog = false
+                }) { Text("保存任务", color = DashIce) }
+            },
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("取消", color = DashMuted) } }
+        )
+    }
+
 }
 
 @Composable
