@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -169,11 +171,29 @@ internal fun HomeDashboardScreen(
                     }
                     TextButton(onClick = onOpenChat) { Text("全屏 ↗", color = DashIce, fontSize = 10.sp) }
                 }
-                Text(
-                    lastReply?.content ?: "可以问我今天怎么安排、一道错题怎么想，或把一段英语材料拆成可背诵的意群。",
-                    color = DashMuted, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 3
-                )
-                Spacer(Modifier.weight(1f, fill = false))
+                if (chatMessages.isEmpty()) {
+                    Text("可以问我今天怎么安排、一道错题怎么想，或把一段英语材料拆成可背诵的意群。",
+                        color = DashMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().weight(1f).heightIn(min = 72.dp, max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        items(chatMessages.takeLast(8), key = { it.id }) { message ->
+                            val userMessage = message.role == "user"
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (userMessage) Arrangement.End else Arrangement.Start) {
+                                Surface(
+                                    color = if (userMessage) Color(0x553B79A5) else Color(0x55304760),
+                                    shape = RoundedCornerShape(13.dp),
+                                    border = BorderStroke(1.dp, DashLine.copy(alpha = .55f))
+                                ) {
+                                    Text(message.content, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        color = DashInk, fontSize = 11.sp, lineHeight = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     OutlinedTextField(
                         value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
