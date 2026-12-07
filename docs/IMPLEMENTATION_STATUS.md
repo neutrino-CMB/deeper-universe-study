@@ -13,6 +13,7 @@
 - Chinese recitation requires a typed phrase attempt before revealing the original text and recording a mastery grade.
 - Chinese recitation passages split into phrase segments, blind recall, mastery grades, and 1 / 3 / 7 / 14-day review intervals.
 - Mistake notebook create/list flow for subject, title, question/error notes, and analysis.
+- Mistake practice-paper PDF export with one question per page, handwritten answer space, and a separate reference-answer / analysis section; PDF can be shared to a print or file app.
 - Learning-memory create/list flow with category, title, and content; a persistent quick entry is available from the Plan screen.
 - Public API profiles and provider catalog for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
 - Provider settings screen for model IDs and optional HTTPS endpoint overrides.

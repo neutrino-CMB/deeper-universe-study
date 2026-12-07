@@ -67,6 +67,7 @@ Last updated: 2026-12-06
 - [x] Chinese classical-text typed dictation by phrase segments, followed by answer reveal and spaced mastery review
 - [x] Cross-week retention queue for previously studied modules and due mastery reviews
 - [x] Subject/module weak-point records with mastery outcomes and next review dates
+- [x] Generate print-ready mistake practice PDFs with dedicated answer space and a separate reference-answer / analysis section
 - [ ] Classical Chinese comprehension dictation and detailed error analytics
 
 

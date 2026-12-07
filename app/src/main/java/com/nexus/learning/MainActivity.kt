@@ -3,6 +3,9 @@ package com.nexus.learning
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import android.os.Build
 import android.app.TimePickerDialog
 import android.app.DatePickerDialog
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.nexus.learning.data.local.NexusDatabase
 import com.nexus.learning.data.local.MistakeEntity
+import com.nexus.learning.export.MistakePaperExporter
 import com.nexus.learning.data.local.LearningMemoryEntity
 import com.nexus.learning.data.local.StudyTaskEntity
 import com.nexus.learning.data.local.StudySessionEntity
@@ -573,13 +577,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onAddMistake = { subject, title, question, analysis, tags ->
+                    onAddMistake = { subject, title, question, myAnswer, correctAnswer, analysis, tags ->
                         lifecycleScope.launch {
                             mistakeDao.insert(
                                 MistakeEntity(
                                     subject = subject,
                                     title = title,
                                     questionText = question,
+                                    myAnswer = myAnswer,
+                                    correctAnswer = correctAnswer,
                                     analysis = analysis,
                                     knowledgeTags = tags,
                                     nextReviewAtMillis = System.currentTimeMillis()
@@ -593,6 +599,30 @@ class MainActivity : ComponentActivity() {
                             val updated = mistake.copy(updatedAtMillis = System.currentTimeMillis())
                             mistakeDao.update(updated)
                             learningReviewReminderScheduler.schedule("MISTAKE", updated.id, updated.nextReviewAtMillis ?: 0L)
+                        }
+                    },
+                    onExportMistakes = {
+                        val snapshot = mistakes.toList()
+                        lifecycleScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    MistakePaperExporter(applicationContext).export(snapshot)
+                                }
+                            }.onSuccess { file ->
+                                val uri = FileProvider.getUriForFile(
+                                    applicationContext,
+                                    "${packageName}.fileprovider",
+                                    file
+                                )
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(shareIntent, "分享或打印错题练习卷"))
+                            }.onFailure { error ->
+                                Toast.makeText(applicationContext, "生成 PDF 失败：${error.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+                            }
                         }
                     },
                     onAddMemory = { category, title, content ->
@@ -688,8 +718,9 @@ private fun NexusApp(
     onPracticeRecitation: (RecitationSegmentEntity, String) -> Unit,
     onReviewWord: (VocabularyEntity, Int) -> Unit,
     onAdvanceWordRound: (VocabularyEntity) -> Unit,
-    onAddMistake: (String, String, String, String, String) -> Unit,
+    onAddMistake: (String, String, String, String, String, String, String) -> Unit,
     onUpdateMistake: (MistakeEntity) -> Unit,
+    onExportMistakes: () -> Unit,
     onAddMemory: (String, String, String) -> Unit,
     sixWeekGoals: List<SixWeekGoalEntity>,
     goalProgressLogs: List<GoalProgressLogEntity>,
@@ -808,7 +839,8 @@ private fun NexusApp(
                 Page.MISTAKES -> MistakeScreen(
                     mistakes = mistakes,
                     onAddMistake = onAddMistake,
-                    onUpdateMistake = onUpdateMistake
+                    onUpdateMistake = onUpdateMistake,
+                    onExportPaper = onExportMistakes
                 )
                 Page.MEMORY -> MemoryScreen(
                     entries = memoryEntries,
@@ -1316,13 +1348,16 @@ private fun VocabularyScreen(
 @Composable
 private fun MistakeScreen(
     mistakes: List<MistakeEntity>,
-    onAddMistake: (String, String, String, String, String) -> Unit,
-    onUpdateMistake: (MistakeEntity) -> Unit
+    onAddMistake: (String, String, String, String, String, String, String) -> Unit,
+    onUpdateMistake: (MistakeEntity) -> Unit,
+    onExportPaper: () -> Unit
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
     var subject by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf("") }
     var question by rememberSaveable { mutableStateOf("") }
+    var myAnswer by rememberSaveable { mutableStateOf("") }
+    var correctAnswer by rememberSaveable { mutableStateOf("") }
     var analysis by rememberSaveable { mutableStateOf("") }
     var tags by rememberSaveable { mutableStateOf("") }
     val now = System.currentTimeMillis()
@@ -1340,8 +1375,13 @@ private fun MistakeScreen(
                 Text("N E X U S", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("错题本", color = Muted, fontSize = 9.sp)
             }
-            Text("＋ 添加错题", color = Ice, fontSize = 11.sp,
-                modifier = Modifier.clickable { showDialog = true })
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onExportPaper, enabled = mistakes.isNotEmpty()) {
+                    Text("生成 PDF", color = if (mistakes.isNotEmpty()) Ice else Muted, fontSize = 10.sp)
+                }
+                Text("＋ 添加错题", color = Ice, fontSize = 11.sp,
+                    modifier = Modifier.clickable { showDialog = true })
+            }
         }
         Text("把错误变成进步线索。", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("已保存 ${mistakes.size} 条 · 今日待重做 ${dueCount} 条", color = Muted, fontSize = 11.sp)
@@ -1366,6 +1406,12 @@ private fun MistakeScreen(
                             Text(mistake.subject, color = Ice, fontSize = 10.sp)
                             if (mistake.questionText.isNotBlank()) {
                                 Text(mistake.questionText, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                            if (mistake.myAnswer.isNotBlank()) {
+                                Text("当时的答案：${mistake.myAnswer}", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                            }
+                            if (mistake.correctAnswer.isNotBlank()) {
+                                Text("参考答案：${mistake.correctAnswer}", color = Mint, fontSize = 11.sp, lineHeight = 17.sp)
                             }
                             if (mistake.knowledgeTags.isNotBlank()) {
                                 Text("知识点 / 题型：${mistake.knowledgeTags}", color = Ice, fontSize = 10.sp)
@@ -1417,6 +1463,8 @@ private fun MistakeScreen(
                         question, { question = it }, label = { Text("题目 / 错误过程") },
                         minLines = 2, maxLines = 4
                     )
+                    OutlinedTextField(myAnswer, { myAnswer = it }, label = { Text("当时的答案 / 错误过程") }, minLines = 2, maxLines = 3)
+                    OutlinedTextField(correctAnswer, { correctAnswer = it }, label = { Text("参考答案") }, minLines = 2, maxLines = 3)
                     OutlinedTextField(
                         analysis, { analysis = it }, label = { Text("错因与正确思路") },
                         minLines = 2, maxLines = 4
@@ -1428,10 +1476,12 @@ private fun MistakeScreen(
                 TextButton(
                     enabled = title.isNotBlank(),
                     onClick = {
-                        onAddMistake(subject.trim(), title.trim(), question.trim(), analysis.trim(), tags.trim())
+                        onAddMistake(subject.trim(), title.trim(), question.trim(), myAnswer.trim(), correctAnswer.trim(), analysis.trim(), tags.trim())
                         subject = ""
                         title = ""
                         question = ""
+                        myAnswer = ""
+                        correctAnswer = ""
                         analysis = ""
                         tags = ""
                         showDialog = false
