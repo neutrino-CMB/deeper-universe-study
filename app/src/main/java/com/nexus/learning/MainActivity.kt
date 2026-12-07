@@ -151,10 +151,15 @@ class MainActivity : ComponentActivity() {
             }
             database.rollingStudyBlockDao().getAllOnce().forEach { block ->
                 if (!block.isPaused && block.mastery != "MASTERED") {
+                    val dueAt = block.nextDueAtMillis
+                        ?: (System.currentTimeMillis() + block.rotationIntervalDays * 86_400_000L)
+                    if (block.nextDueAtMillis == null) {
+                        database.rollingStudyBlockDao().update(
+                            block.copy(nextDueAtMillis = dueAt, updatedAtMillis = System.currentTimeMillis())
+                        )
+                    }
                     learningReviewReminderScheduler.schedule(
-                        LearningReviewReminderScheduler.KIND_ROLLING_BLOCK,
-                        block.id,
-                        block.nextDueAtMillis ?: System.currentTimeMillis()
+                        LearningReviewReminderScheduler.KIND_ROLLING_BLOCK, block.id, dueAt
                     )
                 }
             }

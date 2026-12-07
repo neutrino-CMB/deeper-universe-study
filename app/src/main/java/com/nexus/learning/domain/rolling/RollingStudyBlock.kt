@@ -41,7 +41,7 @@ object RollingStudyPlanner {
     /** Due blocks appear first; paused and completed blocks never enter the active queue. */
     fun status(block: RollingStudyBlock, nowMillis: Long): RollingBlockStatus {
         val dueAt = block.nextDueAtMillis
-        val isDue = !block.isPaused && dueAt != null && dueAt <= nowMillis
+        val isDue = !block.isPaused && (dueAt == null || dueAt <= nowMillis)
         val daysUntil = dueAt?.let { millis ->
             if (millis <= nowMillis) 0 else ((millis - nowMillis + DAY_MILLIS - 1) / DAY_MILLIS).toInt()
         }

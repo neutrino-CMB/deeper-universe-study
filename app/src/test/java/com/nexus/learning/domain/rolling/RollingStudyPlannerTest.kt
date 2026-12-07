@@ -25,6 +25,16 @@ class RollingStudyPlannerTest {
     }
 
     @Test
+    fun neverStudiedBlockWithoutDueDateIsDueImmediately() {
+        val status = RollingStudyPlanner.status(
+            RollingStudyBlock("new", "化学", "有机推断"),
+            nowMillis = 10L * day
+        )
+        assertTrue(status.isDue)
+        assertEquals(null, status.daysUntilDue)
+    }
+
+    @Test
     fun recordingCycleSchedulesNextRotationBasedOnMastery() {
         val block = RollingStudyBlock("1", "物理", "力学综合", rotationIntervalDays = 6)
         val updated = RollingStudyPlanner.recordCycle(block, 10L * day, RollingMastery.DEVELOPING)

@@ -26,6 +26,7 @@ fun RollingStudyScreen(
 ) {
     var editing by remember { mutableStateOf<RollingStudyBlockEntity?>(null) }
     var showEditor by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<RollingStudyBlockEntity?>(null) }
     val now = System.currentTimeMillis()
     val active = blocks.filterNot { it.isPaused || it.mastery == "MASTERED" }
     val due = active.count { it.nextDueAtMillis == null || it.nextDueAtMillis <= now }
@@ -54,16 +55,24 @@ fun RollingStudyScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { editing = block; showEditor = true }) { Text("编辑") }
                         OutlinedButton(onClick = { onUpdate(block.copy(isPaused = !block.isPaused)) }) { Text(if (block.isPaused) "恢复" else "暂停") }
-                        OutlinedButton(onClick = { onDelete(block) }) { Text("删除") }
+                        OutlinedButton(onClick = { deleting = block }) { Text("删除") }
                     }
                     if (!block.isPaused && block.mastery != "MASTERED") {
                         Text("本轮完成后记录掌握程度：", color = RollingMuted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlinedButton(onClick = { onRecordCycle(block, "NEEDS_REVIEW") }) { Text("需复习") }
-                            OutlinedButton(onClick = { onRecordCycle(block, "DEVELOPING") }) { Text("不稳定") }
-                            OutlinedButton(onClick = { onRecordCycle(block, "SOLID") }) { Text("掌握") }
-                            OutlinedButton(onClick = { onRecordCycle(block, "MASTERED") }) { Text("熟练") }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { onRecordCycle(block, "NEEDS_REVIEW") }) { Text("需复习") }
+                                OutlinedButton(onClick = { onRecordCycle(block, "DEVELOPING") }) { Text("不稳定") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { onRecordCycle(block, "SOLID") }) { Text("掌握") }
+                                OutlinedButton(onClick = { onRecordCycle(block, "MASTERED") }) { Text("熟练") }
+                            }
                         }
+                    } else if (!block.isPaused && block.mastery == "MASTERED") {
+                        OutlinedButton(onClick = {
+                            onUpdate(block.copy(mastery = "SOLID", nextDueAtMillis = System.currentTimeMillis()))
+                        }) { Text("重新加入滚动循环") }
                     }
                 }
             }
@@ -74,6 +83,19 @@ fun RollingStudyScreen(
         if (old == null) onAdd(subject, title, detail, interval)
         else onUpdate(old.copy(subject = subject, title = title, detail = detail, rotationIntervalDays = interval))
         showEditor = false
+    }
+    deleting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("删除这个学习板块？") },
+            text = { Text("“${target.subject} · ${target.title}”及其循环安排将从列表中移除。") },
+            confirmButton = {
+                TextButton(onClick = { onDelete(target); deleting = null }) {
+                    Text("确认删除", color = Color(0xFFFF9A9A))
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("保留") } }
+        )
     }
 }
 
