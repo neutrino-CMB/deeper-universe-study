@@ -347,6 +347,23 @@ class MainActivity : ComponentActivity() {
                             reminderScheduler.cancel(task.id)
                         }
                     },
+                    onDuplicateTask = { task ->
+                        lifecycleScope.launch {
+                            val now = System.currentTimeMillis()
+                            val nextDay = task.scheduledAtMillis + 24L * 60L * 60L * 1000L
+                            val duplicateId = taskDao.insert(task.copy(
+                                id = 0,
+                                scheduledAtMillis = nextDay,
+                                isCompleted = false,
+                                status = "PLANNED",
+                                completedAtMillis = null,
+                                createdAtMillis = now,
+                                updatedAtMillis = now
+                            ))
+                            reminderScheduler.schedule(duplicateId, task.title, task.subject, nextDay)
+                            requestNotificationPermissionIfNeeded()
+                        }
+                    },
                     onStartSession = { task ->
                         lifecycleScope.launch {
                             if (sessionDao.getActive() == null && !task.isCompleted) {
@@ -699,6 +716,7 @@ private fun NexusApp(
     onToggleTask: (StudyTaskEntity) -> Unit,
     onUpdateTask: (StudyTaskEntity) -> Unit,
     onDeleteTask: (StudyTaskEntity) -> Unit,
+    onDuplicateTask: (StudyTaskEntity) -> Unit,
     onStartSession: (StudyTaskEntity) -> Unit,
     onPauseSession: (StudySessionEntity) -> Unit,
     onResumeSession: (StudySessionEntity) -> Unit,
@@ -797,6 +815,7 @@ private fun NexusApp(
                     onToggle = onToggleTask,
                     onUpdate = onUpdateTask,
                     onDelete = onDeleteTask,
+                    onDuplicate = onDuplicateTask,
                     onStartSession = onStartSession,
                     onPauseSession = onPauseSession,
                     onResumeSession = onResumeSession,
@@ -1696,6 +1715,7 @@ private fun PlanScreen(
     onToggle: (StudyTaskEntity) -> Unit,
     onUpdate: (StudyTaskEntity) -> Unit,
     onDelete: (StudyTaskEntity) -> Unit,
+    onDuplicate: (StudyTaskEntity) -> Unit,
     onStartSession: (StudyTaskEntity) -> Unit,
     onPauseSession: (StudySessionEntity) -> Unit,
     onResumeSession: (StudySessionEntity) -> Unit,
@@ -2055,6 +2075,10 @@ private fun PlanScreen(
                                     TextButton(onClick = { editingTask = task }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
                                         Text("编辑", color = Ice, fontSize = 10.sp)
                                     }
+                                    TextButton(
+                                        onClick = { onDuplicate(task) },
+                                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)
+                                    ) { Text("复制", color = Ice, fontSize = 9.sp) }
                                     TextButton(
                                         onClick = {
                                             onUpdate(task.copy(
