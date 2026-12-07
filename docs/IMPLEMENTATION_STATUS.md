@@ -16,7 +16,7 @@
 - Chinese recitation passages split into phrase segments, blind recall, mastery grades, and 1 / 3 / 7 / 14-day review intervals.
 - Mistake notebook supports create, edit, subject filtering, and confirmed deletion while preserving review history when editing.
 - Mistake practice-paper PDF export with one question per page, handwritten answer space, and a separate reference-answer / analysis section; PDF can be shared to a print or file app.
-- Learning-memory create/list flow with category, title, and content; a persistent quick entry is available from the Plan screen.
+- Learning-memory create/list/edit/delete/search flow with category, title, and content; a persistent quick entry is available from the Plan screen.
 - Public API profiles and provider catalog for TeleAI / 天翼星辰, Zhipu GLM, and DeepSeek V4.1.
 - Provider settings screen for model IDs and optional HTTPS endpoint overrides.
 - Android Keystore-backed AES-GCM storage for personal provider API keys, with local delete action.
@@ -28,8 +28,8 @@
 - Duplicate a timeline task into the following day (resets completion state and schedules a new reminder); manual reorder, free-time checks, workload capacity, and approved automatic rescheduling remain outstanding.
 - Vocabulary bulk import, spelling/listening/pronunciation practice, example management, and review analytics.
 - Mistake image capture/attachments, OCR, advanced tag editor, and knowledge-point linking.
-- Learning-memory editing, deletion, search, and AI-assisted retrieval.
-- Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. The current provider feature is configuration plus a minimal connection test.
+- AI-assisted learning-memory retrieval and context permission controls.
+- Full AI chat/streaming, model-specific reasoning/tool support, and AI study workflows. Provider configuration and a minimal connection test exist; the full conversation path still needs end-to-end verification.
 - Optional TeleAI `x-api-key` authentication selection; the current connection test uses the documented Bearer method.
 - Reminder lead-time settings, quiet hours, snooze, and battery/OEM behavior validation. Daily digest is implemented at 08:00 local time.
 - App-managed encrypted export/import and backup.
@@ -157,3 +157,13 @@ Implemented on `feat/chinese-weekly-planner` (PR #4):
 - The full weekly timeline and six-week goal workspace remain separate destinations.
 - Mistake records now support editing, subject filtering, and confirmed deletion. Editing preserves review count and next-review scheduling metadata.
 - Latest successful CI before this update: run 47812077639, including unit tests, debug APK build, and artifact upload. The newest mistake-management commit requires its own CI validation.
+
+
+## Exam analysis foundation — 2026-12-07
+
+- Added a pure Kotlin exam-analysis domain model for per-question score capture.
+- Calculates paper score, maximum score, percentage, lost points, and questions needing review.
+- Aggregates lost points by question type, knowledge point, and error cause, sorting highest-impact weaknesses first.
+- Validates score bounds and duplicate question identifiers.
+- Added unit tests for score aggregation, full-score and empty papers, invalid scores, and duplicate identifiers.
+- This is a domain foundation, not yet a user-facing exam-entry screen or persistent exam history. Next slice: paper/session entities, question-entry UI, history comparison, and attachment flow.
