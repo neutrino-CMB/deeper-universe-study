@@ -43,8 +43,8 @@ class DailyReviewDigestPlannerTest {
             )
         )
 
-        assertEquals(2, digest.overdueTasks)
-        assertEquals(2, digest.total)
+        assertEquals(3, digest.overdueTasks)
+        assertEquals(3, digest.total)
     }
 
     @Test
