@@ -1854,6 +1854,7 @@ private fun PlanScreen(
 ) {
     var timelineExpanded by rememberSaveable { mutableStateOf(true) }
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
+    var dailyCapacityHours by rememberSaveable { mutableIntStateOf(8) }
     var editingTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf<StudyTaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<StudyTaskEntity?>(null) }
@@ -2082,6 +2083,27 @@ private fun PlanScreen(
                     color = if (overdueCount > 0) Color(0xFFFFB0B8) else Muted,
                     fontSize = 9.sp
                 )
+                Divider(color = Color(0xFF263A50))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("每日计划负荷上限", color = Muted, fontSize = 10.sp)
+                    Text("$dailyCapacityHours 小时", color = Ice, fontSize = 10.sp)
+                }
+                Slider(
+                    value = dailyCapacityHours.toFloat(),
+                    onValueChange = { dailyCapacityHours = it.toInt().coerceIn(1, 14) },
+                    valueRange = 1f..14f,
+                    steps = 12
+                )
+                val overloadedDays = (0..6).map { offset ->
+                    val start = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }.timeInMillis
+                    val end = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset + 1) }.timeInMillis
+                    weekTasks.filter { it.scheduledAtMillis >= start && it.scheduledAtMillis < end }.sumOf { it.durationMinutes }
+                }.count { it > dailyCapacityHours * 60 }
+                Text(
+                    if (overloadedDays == 0) "本周没有超过每日负荷上限的日期。" else "有 $overloadedDays 天超过设定上限，可考虑调整任务时段或顺延。",
+                    color = if (overloadedDays == 0) Mint else Color(0xFFFFB0B8),
+                    fontSize = 9.sp
+                )
             }
         }
         Card(
@@ -2158,6 +2180,7 @@ private fun PlanScreen(
                 val dayActualMinutes = (daySessions.sumOf { it.accumulatedMillis } +
                     (activeForDay?.let { sessionElapsed(it) } ?: 0L)) / 60_000L
                 val dayPlannedMinutes = dayTasks.sumOf { it.durationMinutes }
+                val isOverloaded = dayPlannedMinutes > dailyCapacityHours * 60
                 val dayLabel = SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(day.time)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2166,6 +2189,9 @@ private fun PlanScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(dayLabel, color = Ice, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            if (isOverloaded) {
+                                Text("超出上限", color = Color(0xFFFFB0B8), fontSize = 9.sp)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${dayTasks.count { it.isCompleted || it.status == "COMPLETED" }}/${dayTasks.size} 完成", color = Muted, fontSize = 10.sp)
                                 TextButton(onClick = { reviewDateKey = dayKey(dayStart) },
